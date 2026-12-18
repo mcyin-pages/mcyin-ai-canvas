@@ -406,6 +406,15 @@ button:disabled {
 .react-flow__attribution a {
   color: #8d786b !important;
 }
+@media (max-width: 639px) {
+  /* Keep the attribution clear of the bottom dock on phones. */
+  .react-flow__attribution {
+    top: 64px;
+    bottom: auto;
+    right: 2px;
+    left: auto;
+  }
+}
 .react-flow__panel {
   margin: 0;
 }
@@ -450,7 +459,9 @@ button:disabled {
 
 /* Light theme overrides for the amber palette */
 html[data-theme="light"] {
-  color-scheme: light;
+  /* "only light" forbids the browser from replacing these colours with its own
+     auto-generated dark theme when the OS / browser is in dark mode. */
+  color-scheme: only light;
   --color-ink-950: #f4efe6;
   --color-ink-900: #faf7f1;
   --color-ink-850: #fffdf9;

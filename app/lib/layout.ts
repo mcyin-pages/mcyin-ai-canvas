@@ -9,15 +9,18 @@ import {
 
 type FlowItem = { id: string; width: number; height: number; order: number };
 
+export type TidyDirection = "horizontal" | "vertical";
+
 /**
- * Layered left-to-right layout: each node goes to the column after its
- * predecessors, columns are vertically centered and aligned around the tallest.
+ * Layered layout: left-to-right columns on desktop, top-to-bottom rows on phones
+ * (a portrait screen has no room for a wide horizontal pipeline).
  */
 function layoutFlow(
   items: FlowItem[],
   edges: Array<[string, string]>,
   hGap: number,
   vGap: number,
+  direction: TidyDirection = "horizontal",
 ): Map<string, { x: number; y: number }> {
   const ids = new Set(items.map((item) => item.id));
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -65,6 +68,40 @@ function layoutFlow(
     byLayer.set(index, list);
   }
   const layerKeys = [...byLayer.keys()].sort((a, b) => a - b);
+  const positions = new Map<string, { x: number; y: number }>();
+
+  if (direction === "vertical") {
+    const rows = layerKeys.map((key) => {
+      const layerIds = [...byLayer.get(key)!].sort(
+        (a, b) => byId.get(a)!.order - byId.get(b)!.order || a.localeCompare(b),
+      );
+      let cursorX = 0;
+      const placed = layerIds.map((id) => {
+        const item = byId.get(id)!;
+        const entry = { id, offsetX: cursorX, offsetY: 0 };
+        cursorX += item.width + hGap;
+        return entry;
+      });
+      const width = Math.max(0, cursorX - hGap);
+      const height = Math.max(0, ...layerIds.map((id) => byId.get(id)!.height));
+      return { width, height, placed };
+    });
+    const maxWidth = Math.max(0, ...rows.map((row) => row.width));
+    let cursorY = 0;
+    for (const row of rows) {
+      const startX = Math.round((maxWidth - row.width) / 2);
+      for (const item of row.placed) {
+        const itemHeight = byId.get(item.id)!.height;
+        positions.set(item.id, {
+          x: startX + item.offsetX,
+          y: cursorY + Math.round((row.height - itemHeight) / 2),
+        });
+      }
+      cursorY += row.height + vGap;
+    }
+    return positions;
+  }
+
   const columns: Array<{
     width: number;
     height: number;
@@ -90,7 +127,6 @@ function layoutFlow(
   }
 
   const maxHeight = Math.max(0, ...columns.map((column) => column.height));
-  const positions = new Map<string, { x: number; y: number }>();
   let cursorX = 0;
   for (const column of columns) {
     const startY = Math.round((maxHeight - column.height) / 2);
@@ -111,8 +147,15 @@ type LayoutUnit = {
   members: Array<{ node: CanvasNode; x: number; y: number }>;
 };
 
-/** Arranges nodes in left-to-right flow columns based on connections; groups wrap their members. */
-export function tidyCanvasLayout(nodes: CanvasNode[], edges: CanvasEdge[]): CanvasNode[] {
+/** Arranges nodes in flow order (left-to-right on desktop, top-to-bottom on phones); groups wrap their members. */
+export function tidyCanvasLayout(
+  nodes: CanvasNode[],
+  edges: CanvasEdge[],
+  options: { direction?: TidyDirection } = {},
+): CanvasNode[] {
+  const direction = options.direction ?? "horizontal";
+  const innerGap = direction === "vertical" ? { h: 56, v: 56 } : { h: 90, v: 56 };
+  const outerGap = direction === "vertical" ? { h: 56, v: 88 } : { h: 160, v: 90 };
   if (!nodes.length) return nodes;
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const groupNodes = nodes.filter((node) => node.type === "group");
@@ -162,8 +205,9 @@ export function tidyCanvasLayout(nodes: CanvasNode[], edges: CanvasEdge[]): Canv
         order: member.position.y,
       })),
       internalEdges.get(group.id) ?? [],
-      90,
-      56,
+      innerGap.h,
+      innerGap.v,
+      direction,
     );
     let left = Infinity;
     let top = Infinity;
@@ -228,8 +272,9 @@ export function tidyCanvasLayout(nodes: CanvasNode[], edges: CanvasEdge[]): Canv
       order: unit.order,
     })),
     unitEdges,
-    160,
-    90,
+    outerGap.h,
+    outerGap.v,
+    direction,
   );
 
   const placements = new Map<string, { x: number; y: number; width?: number; height?: number }>();

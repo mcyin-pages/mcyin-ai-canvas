@@ -168,7 +168,7 @@ export function SidePanel({
 
   return (
     <aside
-      className="flex h-full w-[272px] shrink-0 flex-col border-r border-ink-700/80 bg-ink-900/95 text-sand-200"
+      className="flex h-full w-[272px] shrink-0 flex-col border-r border-ink-700/80 bg-ink-900/95 text-sand-200 max-sm:fixed max-sm:inset-y-0 max-sm:left-0 max-sm:z-[150] max-sm:w-[min(300px,84vw)] max-sm:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.9)]"
       data-testid="canvas-side-panel"
     >
       <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-ink-700/70 px-3.5">

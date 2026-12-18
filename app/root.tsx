@@ -31,6 +31,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#0C0A0B" />
+        <meta name="color-scheme" content="dark light" />
+        <meta name="supported-color-schemes" content="dark light" />
         <meta
           name="description"
           content="小殷AI画布（mcyin-ai-canvas）— 基于 Agnes AI 的纯客户端无限画布，把文本、图片与视频创作连成一条流畅的工作流。"

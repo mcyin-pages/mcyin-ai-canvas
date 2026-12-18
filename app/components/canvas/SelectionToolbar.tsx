@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { Copy, Group, Trash2, Ungroup } from "lucide-react";
 
 export function SelectionToolbar({
@@ -21,12 +22,34 @@ export function SelectionToolbar({
   onCopy: () => void;
   onDelete: () => void;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left, top });
+
+  // Clamp within the viewport so the toolbar stays usable on narrow screens.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
+    const margin = 8;
+    const minLeft = width / 2 + margin;
+    const maxLeft = Math.max(minLeft, window.innerWidth - width / 2 - margin);
+    const nextLeft = Math.min(Math.max(left, minLeft), maxLeft);
+    const nextTop = Math.max(top, height + 68);
+    setPosition((current) =>
+      current.left === nextLeft && current.top === nextTop
+        ? current
+        : { left: nextLeft, top: nextTop },
+    );
+  });
+
   if (count < 2) return null;
   return (
     <div
+      ref={ref}
       data-selection-toolbar
       className="absolute z-[66] flex h-11 -translate-x-1/2 -translate-y-full items-center gap-1 rounded-xl border border-ink-600/90 bg-ink-850/95 px-1.5 text-sand-200 shadow-[0_18px_50px_-18px_rgba(0,0,0,0.9)] backdrop-blur-xl"
-      style={{ left, top }}
+      style={{ left: position.left, top: position.top }}
       onMouseDown={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}

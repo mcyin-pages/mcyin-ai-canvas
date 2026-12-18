@@ -8,7 +8,7 @@ import {
   Trash2,
   Ungroup,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CanvasNode } from "../../lib/types";
 import { cx } from "../../lib/utils";
 
@@ -73,6 +73,27 @@ export function NodeHoverToolbar({
 }) {
   const isGroup = node.type === "group";
   const isVideo = node.type === "video";
+  const ref = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left, top });
+
+  // Keep the toolbar inside the viewport: nodes near a phone screen's edges would
+  // otherwise push the toolbar (and its buttons) off-screen.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
+    const margin = 8;
+    const minLeft = width / 2 + margin;
+    const maxLeft = Math.max(minLeft, window.innerWidth - width / 2 - margin);
+    const nextLeft = Math.min(Math.max(left, minLeft), maxLeft);
+    const nextTop = Math.max(top, height + 68);
+    setPosition((current) =>
+      current.left === nextLeft && current.top === nextTop
+        ? current
+        : { left: nextLeft, top: nextTop },
+    );
+  });
   const data = node.data as {
     status?: string;
     groupId?: string;
@@ -87,9 +108,10 @@ export function NodeHoverToolbar({
 
   return (
     <div
+      ref={ref}
       data-node-toolbar={node.id}
       className="absolute z-[65] flex h-10 -translate-x-1/2 -translate-y-full items-center gap-0.5 rounded-xl border border-ink-600/90 bg-ink-850/95 px-1 text-sand-200 shadow-[0_16px_44px_-16px_rgba(0,0,0,0.9)] backdrop-blur-xl"
-      style={{ left, top }}
+      style={{ left: position.left, top: position.top }}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onMouseDown={(event) => event.stopPropagation()}

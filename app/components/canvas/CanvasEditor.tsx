@@ -21,6 +21,7 @@ import {
   type OnConnect,
   type OnEdgesChange,
   type OnNodesChange,
+  type ReactFlowInstance,
   type XYPosition,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -138,6 +139,7 @@ import {
 } from "../../lib/clipboard";
 import { useCanvasHistory, type GraphSnapshot } from "../../lib/history";
 import { tidyCanvasLayout } from "../../lib/layout";
+import { useIsNarrow } from "../../lib/useIsNarrow";
 import { isEditableTarget } from "../../lib/shortcuts";
 import { downloadProjectJson, putAsset } from "../../lib/storage";
 import {
@@ -233,10 +235,14 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
-  const isNarrowScreen = typeof window !== "undefined" && window.innerWidth < 640;
-  const fitPadding = isNarrowScreen
-    ? ({ top: "84px", right: "24px", bottom: "96px", left: "24px" } as const)
-    : ({ top: "10%", right: "6%", bottom: "12%", left: "96px" } as const);
+  const isNarrowScreen = useIsNarrow();
+  const fitPadding = useMemo(
+    () =>
+      isNarrowScreen
+        ? ({ top: "76px", right: "20px", bottom: "136px", left: "20px" } as const)
+        : ({ top: "10%", right: "6%", bottom: "12%", left: "96px" } as const),
+    [isNarrowScreen],
+  );
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const nodesRef = useRef(nodes);
@@ -249,6 +255,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   });
   const loadedRef = useRef(false);
   const skipNextDirtyRef = useRef(false);
+  const needsViewportCheckRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
   const savingRef = useRef(false);
   const pendingSaveRef = useRef(false);
@@ -360,6 +367,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
         setViewport(project.viewport);
         setInitialViewport(project.viewport);
         setShouldFitView(!project.viewport);
+        needsViewportCheckRef.current = Boolean(project.viewport);
         setSettings({ ...DEFAULT_SETTINGS, ...(project.settings ?? {}) });
         setLastSavedAt(project.updatedAt);
         setSaveState("saved");
@@ -385,11 +393,98 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   }, [name, loadState]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = settings.theme;
+    const root = document.documentElement;
+    const colorSchemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+    const supportedSchemesMeta = document.querySelector<HTMLMetaElement>(
+      'meta[name="supported-color-schemes"]',
+    );
+    const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const previousColorScheme = colorSchemeMeta?.getAttribute("content") ?? null;
+    const previousSupportedSchemes = supportedSchemesMeta?.getAttribute("content") ?? null;
+    const previousThemeColor = themeColorMeta?.getAttribute("content") ?? null;
+    const isLight = settings.theme === "light";
+    root.dataset.theme = settings.theme;
+    // Mobile browsers in dark mode (Chrome Auto Dark Theme, OEM browser night modes)
+    // algorithmically darken pages they believe are light-only. The light theme is a
+    // deliberate design, so opt out with "only light"; the dark theme is handled by
+    // our own CSS. Also keep the browser address bar colour in sync with the canvas.
+    const schemeValue = isLight ? "only light" : "dark light";
+    colorSchemeMeta?.setAttribute("content", schemeValue);
+    supportedSchemesMeta?.setAttribute("content", schemeValue);
+    themeColorMeta?.setAttribute("content", isLight ? "#F4EFE6" : "#0C0A0B");
     return () => {
-      delete document.documentElement.dataset.theme;
+      delete root.dataset.theme;
+      if (colorSchemeMeta && previousColorScheme !== null) {
+        colorSchemeMeta.setAttribute("content", previousColorScheme);
+      }
+      if (supportedSchemesMeta && previousSupportedSchemes !== null) {
+        supportedSchemesMeta.setAttribute("content", previousSupportedSchemes);
+      }
+      if (themeColorMeta && previousThemeColor !== null) {
+        themeColorMeta.setAttribute("content", previousThemeColor);
+      }
     };
   }, [settings.theme]);
+
+  /**
+   * A saved viewport belongs to the screen that produced it (e.g. the desktop sample
+   * framing, or a project last opened on a wider window). If no node would actually be
+   * on screen at that viewport, fit the flow instead of leaving the user on a blank canvas.
+   */
+  const handleFlowInit = useCallback(
+    (instance: ReactFlowInstance<CanvasNode, CanvasEdge>) => {
+      if (!needsViewportCheckRef.current) return;
+      needsViewportCheckRef.current = false;
+      const currentNodes = nodesRef.current;
+      const wrapper = wrapperRef.current;
+      if (!currentNodes.length || !wrapper) return;
+      const viewport = instance.getViewport();
+      const width = wrapper.clientWidth;
+      const height = wrapper.clientHeight;
+      if (!viewport.zoom || width <= 0 || height <= 0) return;
+
+      const viewLeft = -viewport.x / viewport.zoom;
+      const viewTop = -viewport.y / viewport.zoom;
+      const viewRight = viewLeft + width / viewport.zoom;
+      const viewBottom = viewTop + height / viewport.zoom;
+      const hasVisibleNode = currentNodes.some((node) => {
+        if (node.hidden) return false;
+        const nodeLeft = node.position.x;
+        const nodeTop = node.position.y;
+        const overlapX =
+          Math.min(nodeLeft + nodeWidth(node), viewRight) - Math.max(nodeLeft, viewLeft);
+        const overlapY =
+          Math.min(nodeTop + nodeHeight(node), viewBottom) - Math.max(nodeTop, viewTop);
+        // Require a reasonably tappable chunk of the node to be on screen.
+        return overlapX * viewport.zoom >= 36 && overlapY * viewport.zoom >= 36;
+      });
+      if (hasVisibleNode) return;
+
+      const bounds = nodeBounds(currentNodes);
+      const boundsWidth = Math.max(1, bounds.right - bounds.left);
+      const boundsHeight = Math.max(1, bounds.bottom - bounds.top);
+      const resolvePadding = (value: string, size: number) =>
+        value.endsWith("%") ? (parseFloat(value) / 100) * size : parseFloat(value) || 0;
+      const padTop = resolvePadding(fitPadding.top, height);
+      const padRight = resolvePadding(fitPadding.right, width);
+      const padBottom = resolvePadding(fitPadding.bottom, height);
+      const padLeft = resolvePadding(fitPadding.left, width);
+      const availableWidth = Math.max(1, width - padLeft - padRight);
+      const availableHeight = Math.max(1, height - padTop - padBottom);
+      const zoom = Math.min(
+        1,
+        Math.max(0.05, Math.min(availableWidth / boundsWidth, availableHeight / boundsHeight)),
+      );
+      const x = padLeft + (availableWidth - boundsWidth * zoom) / 2 - bounds.left * zoom;
+      const y = padTop + (availableHeight - boundsHeight * zoom) / 2 - bounds.top * zoom;
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          void instance.setViewport({ x, y, zoom }, { duration: 0 });
+        });
+      });
+    },
+    [fitPadding],
+  );
 
   /* ------------------------------ Persistence ------------------------------ */
   const buildSnapshot = useCallback((): Project => {
@@ -1008,7 +1103,9 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       toast("画布上还没有节点。", "info");
       return;
     }
-    const nextNodes = tidyCanvasLayout(nodesRef.current, edgesRef.current);
+    const nextNodes = tidyCanvasLayout(nodesRef.current, edgesRef.current, {
+      direction: isNarrowScreen ? "vertical" : "horizontal",
+    });
     setNodes(nextNodes);
     setContextMenu(null);
     setCreateMenu(null);
@@ -1019,7 +1116,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
         void reactFlow.fitView({ padding: fitPadding, duration: 420, maxZoom: 1 });
       });
     });
-  }, [fitPadding, reactFlow, toast]);
+  }, [fitPadding, isNarrowScreen, reactFlow, toast]);
 
   /* ------------------------------- View actions ---------------------------- */
   async function handleSampleWorkflow() {
@@ -1441,6 +1538,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       updateNodeData,
       deleteNode,
       deleteNodes,
+      clearSelection,
       duplicateNode,
       deleteEdge,
       runTextNode,
@@ -1468,6 +1566,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       updateNodeData,
       deleteNode,
       deleteNodes,
+      clearSelection,
       duplicateNode,
       deleteEdge,
       runTextNode,
@@ -1493,7 +1592,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   /* -------------------------------- Render --------------------------------- */
   if (loadState === "loading") {
     return (
-      <div className="canvas-shell flex h-screen w-screen items-center justify-center">
+      <div className="canvas-shell flex h-dvh w-screen items-center justify-center">
         <div className="flex flex-col items-center gap-4 text-center">
           <LogoMark size={54} className="animate-pulse" />
           <div className="text-sm text-sand-400">正在载入画布…</div>
@@ -1554,7 +1653,10 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     ? nodes.find((node) => node.id === hoveredNodeId) ?? null
     : null;
   const singleSelected = selectedNodes.length === 1 ? selectedNodes[0] : null;
-  const toolbarNode = isDragging ? null : hoveredNode ?? singleSelected;
+  // Touch screens have no real hover: a tap can leave `hoveredNodeId` stuck, which
+  // would pin the hover toolbar on screen after the node is dismissed. On narrow
+  // screens only show the toolbar for the single selected node.
+  const toolbarNode = isDragging ? null : isNarrowScreen ? singleSelected : hoveredNode ?? singleSelected;
   const toolbarPosition = toolbarNode
     ? {
         left: viewportLive.x + (toolbarNode.position.x + nodeWidth(toolbarNode) / 2) * viewportLive.zoom,
@@ -1623,9 +1725,16 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   return (
     <CanvasActionsContext.Provider value={actionsValue}>
       <CanvasGraphContext.Provider value={graphValue}>
-      <div className="canvas-shell flex h-screen w-screen overflow-hidden" data-testid="canvas-page">
+      <div className="canvas-shell flex h-dvh w-screen overflow-hidden" data-testid="canvas-page">
         {sidePanelOpen && (
-          <SidePanel
+          <>
+            <div
+              className="fixed inset-0 z-[140] bg-black/55 backdrop-blur-[1px] sm:hidden"
+              aria-hidden="true"
+              data-testid="side-panel-backdrop"
+              onClick={() => setSidePanelOpen(false)}
+            />
+            <SidePanel
             nodes={nodes}
             onClose={() => setSidePanelOpen(false)}
             onAddNode={(kind) => {
@@ -1645,6 +1754,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
               toast("已创建带提示词的文本节点。", "success");
             }}
           />
+          </>
         )}
 
         <div
@@ -1764,7 +1874,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
 
           {/* Left tool palette */}
           <aside
-            className="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-ink-600/80 bg-ink-850/90 p-1.5 shadow-[0_18px_50px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl max-sm:bottom-4 max-sm:left-1/2 max-sm:top-auto max-sm:flex-row max-sm:-translate-x-1/2 max-sm:translate-y-0"
+            className="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-ink-600/80 bg-ink-850/90 p-1.5 shadow-[0_18px_50px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl max-sm:left-2 max-sm:gap-0.5 max-sm:p-1"
             aria-label="节点工具栏"
           >
             {TOOL_ITEMS.map((item) => {
@@ -1788,7 +1898,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
                 </button>
               );
             })}
-            <div className="my-0.5 h-px w-full bg-ink-700/80 max-sm:mx-0.5 max-sm:my-auto max-sm:h-6 max-sm:w-px" />
+            <div className="my-0.5 h-px w-full bg-ink-700/80" />
             <button
               type="button"
               onClick={() => void triggerUploadNew()}
@@ -1879,6 +1989,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             onNodeDragStart={handleNodeDragStart}
             onNodeDragStop={handleNodeDragStop}
             onMoveEnd={(_, nextViewport) => setViewport(nextViewport)}
+            onInit={handleFlowInit}
             onNodeMouseEnter={(_, node) => {
               if (isDragging) return;
               if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
@@ -1991,7 +2102,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           )}
 
           {/* Bottom-center main toolbar */}
-          <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-ink-600/85 bg-ink-850/90 p-1 shadow-[0_14px_40px_-18px_rgba(0,0,0,0.85)] backdrop-blur-xl">
+          <div className="absolute bottom-[calc(16px_+_env(safe-area-inset-bottom))] left-1/2 z-20 flex max-w-[calc(100vw-12px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-xl border border-ink-600/85 bg-ink-850/90 p-1 shadow-[0_14px_40px_-18px_rgba(0,0,0,0.85)] backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               onClick={() => setTool((current) => (current === "select" ? "pan" : "select"))}
@@ -2051,7 +2162,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
               aria-label="将选中节点打组"
               title="打组（Ctrl/Cmd+G）"
               data-testid="toolbar-group"
-              className="focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream disabled:cursor-not-allowed disabled:opacity-35"
+              className="focus-ring hidden h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream disabled:cursor-not-allowed disabled:opacity-35 sm:flex"
             >
               <Group size={14} />
             </button>
@@ -2062,7 +2173,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
               aria-label="解散选中的组"
               title="解散分组（Ctrl/Cmd+Shift+G）"
               data-testid="toolbar-ungroup"
-              className="focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream disabled:cursor-not-allowed disabled:opacity-35"
+              className="focus-ring hidden h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream disabled:cursor-not-allowed disabled:opacity-35 sm:flex"
             >
               <Ungroup size={14} />
             </button>
@@ -2109,7 +2220,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           </div>
 
           {appearanceOpen && (
-            <div className="absolute bottom-[68px] left-1/2 z-30 -translate-x-1/2">
+            <div className="absolute bottom-[calc(68px_+_env(safe-area-inset-bottom))] left-1/2 z-30 -translate-x-1/2">
               <CanvasAppearancePanel
                 settings={settings}
                 onUpdate={updateSettings}
@@ -2122,7 +2233,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           )}
 
           {/* Zoom / view controls */}
-          <div className="absolute bottom-4 left-3 z-20 flex items-center gap-0.5 rounded-xl border border-ink-600/85 bg-ink-850/90 p-1 shadow-[0_14px_40px_-18px_rgba(0,0,0,0.85)] backdrop-blur-xl max-sm:bottom-[78px]">
+          <div className="absolute bottom-[calc(16px_+_env(safe-area-inset-bottom))] left-3 z-20 flex items-center gap-0.5 rounded-xl border border-ink-600/85 bg-ink-850/90 p-1 shadow-[0_14px_40px_-18px_rgba(0,0,0,0.85)] backdrop-blur-xl max-sm:bottom-[calc(78px_+_env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={() => void reactFlow.zoomOut({ duration: 160 })}
@@ -2185,8 +2296,8 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
               data-testid="toggle-minimap"
               className={
                 showMiniMap
-                  ? "focus-ring flex h-8 w-8 items-center justify-center rounded-lg bg-brand-300/12 text-brand-200 transition hover:bg-brand-300/20"
-                  : "focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream"
+                  ? "focus-ring flex h-8 w-8 items-center justify-center rounded-lg bg-brand-300/12 text-brand-200 transition hover:bg-brand-300/20 max-sm:hidden"
+                  : "focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream max-sm:hidden"
               }
             >
               <MapIcon size={14} />

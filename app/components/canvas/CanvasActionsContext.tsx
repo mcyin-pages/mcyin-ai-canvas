@@ -21,6 +21,8 @@ export interface CanvasActionsValue {
   ) => void;
   deleteNode: (id: string) => void;
   deleteNodes: (ids: string[]) => void;
+  /** Clears node/edge selection (also closes the node config panel / mobile sheet). */
+  clearSelection: () => void;
   duplicateNode: (id: string) => void;
   deleteEdge: (id: string) => void;
   runTextNode: (id: string) => Promise<void>;
