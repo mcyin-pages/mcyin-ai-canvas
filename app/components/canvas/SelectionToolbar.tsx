@@ -5,6 +5,7 @@ export function SelectionToolbar({
   count,
   left,
   top,
+  minTop = 68,
   canGroup,
   canUngroup,
   onGroup,
@@ -15,6 +16,8 @@ export function SelectionToolbar({
   count: number;
   left: number;
   top: number;
+  /** Minimum visual top (px) so the toolbar clears the header / multi-select bar. */
+  minTop?: number;
   canGroup: boolean;
   canUngroup: boolean;
   onGroup: () => void;
@@ -35,7 +38,7 @@ export function SelectionToolbar({
     const minLeft = width / 2 + margin;
     const maxLeft = Math.max(minLeft, window.innerWidth - width / 2 - margin);
     const nextLeft = Math.min(Math.max(left, minLeft), maxLeft);
-    const nextTop = Math.max(top, height + 68);
+    const nextTop = Math.max(top, height + minTop);
     setPosition((current) =>
       current.left === nextLeft && current.top === nextTop
         ? current

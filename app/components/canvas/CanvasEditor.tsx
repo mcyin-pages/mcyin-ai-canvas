@@ -6,6 +6,7 @@ import {
   useState,
   type DragEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   Background,
@@ -266,6 +267,12 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const hoverTimerRef = useRef<number | null>(null);
   const toolbarHoverRef = useRef(false);
   const connectStartRef = useRef<{ x: number; y: number } | null>(null);
+  const multiSelectPointerRef = useRef<{
+    id: string;
+    pointerId: number;
+    x: number;
+    y: number;
+  } | null>(null);
 
   nodesRef.current = nodes;
   edgesRef.current = edges;
@@ -718,35 +725,59 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   }, [isNarrowScreen, multiSelectMode]);
 
   // Touch screens cannot hold Shift/Ctrl to add to a selection. In multi-select
-  // mode, node taps toggle selection in the capture phase so React Flow's
-  // single-select click handler does not clear the other selected nodes.
+  // mode, a tap on a node toggles its selection. We detect taps from pointer
+  // events in the capture phase (not `click`) because embedded players / inputs
+  // inside nodes can swallow click events; the distance check ignores drags.
+  const handleCanvasPointerDownCapture = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      multiSelectPointerRef.current = null;
+      if (!multiSelectMode || event.button !== 0) return;
+      const target = event.target as Element | null;
+      if (!target) return;
+      const nodeElement = target.closest(".react-flow__node");
+      if (!nodeElement || target.closest(".react-flow__resize-control")) return;
+      const nodeId = nodeElement.getAttribute("data-id");
+      if (!nodeId) return;
+      multiSelectPointerRef.current = {
+        id: nodeId,
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+      };
+    },
+    [multiSelectMode],
+  );
+
+  const handleCanvasPointerUpCapture = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!multiSelectMode) return;
+      const start = multiSelectPointerRef.current;
+      multiSelectPointerRef.current = null;
+      if (!start || start.pointerId !== event.pointerId) return;
+      const target = event.target as Element | null;
+      const nodeElement = target?.closest?.(".react-flow__node");
+      if (!nodeElement || nodeElement.getAttribute("data-id") !== start.id) return;
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleNodeSelection(start.id);
+    },
+    [multiSelectMode, toggleNodeSelection],
+  );
+
+  // Swallow React Flow's default single-select click on nodes and its
+  // clear-selection click on the pane after our pointer handlers ran.
   const handleCanvasClickCapture = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
       if (!multiSelectMode) return;
       const target = event.target as Element | null;
       if (!target) return;
-      const nodeElement = target.closest(".react-flow__node");
-      if (nodeElement) {
-        if (
-          target.closest(
-            "button, a, input, textarea, select, [contenteditable='true'], .react-flow__resize-control",
-          )
-        ) {
-          return;
-        }
-        const nodeId = nodeElement.getAttribute("data-id");
-        if (!nodeId) return;
+      if (target.closest(".react-flow__node") || target.closest(".react-flow__pane")) {
         event.preventDefault();
-        event.stopPropagation();
-        toggleNodeSelection(nodeId);
-        return;
-      }
-      if (target.closest(".react-flow__pane")) {
-        // Tapping empty canvas in multi-select mode keeps the current selection.
         event.stopPropagation();
       }
     },
-    [multiSelectMode, toggleNodeSelection],
+    [multiSelectMode],
   );
 
   const focusNode = useCallback(
@@ -1845,6 +1876,8 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           onDragOver={onDragOver}
           onDrop={onDrop}
           onDoubleClick={handleWrapperDoubleClick}
+          onPointerDownCapture={handleCanvasPointerDownCapture}
+          onPointerUpCapture={handleCanvasPointerUpCapture}
           onClickCapture={handleCanvasClickCapture}
           data-testid="canvas-surface"
         >
@@ -2507,6 +2540,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
               count={selectedNodes.length}
               left={selectionBounds.left}
               top={selectionBounds.top}
+              minTop={multiSelectMode ? 118 : 68}
               canGroup={canGroup}
               canUngroup={canUngroup}
               onGroup={groupSelection}
