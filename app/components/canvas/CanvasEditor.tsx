@@ -36,6 +36,7 @@ import {
   Keyboard,
   KeyRound,
   LayoutGrid,
+  ListChecks,
   LoaderCircle,
   LocateFixed,
   Map as MapIcon,
@@ -223,6 +224,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const [sampleLoading, setSampleLoading] = useState(false);
   const [creatingBlank, setCreatingBlank] = useState(false);
   const [tool, setTool] = useState<"select" | "pan">("pan");
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [ctrlHeld, setCtrlHeld] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -332,10 +334,13 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const selectedNodes = useMemo(() => nodes.filter((node) => node.selected), [nodes]);
   const selectedIds = useMemo(() => new Set(selectedNodes.map((node) => node.id)), [selectedNodes]);
   const panelNodeId = useMemo(() => {
+    // In touch multi-select mode tapping nodes toggles selection only — never
+    // pop the configuration drawer mid-selection.
+    if (multiSelectMode) return null;
     if (selectedNodes.length !== 1) return null;
     const node = selectedNodes[0];
     return node.type === "text" || node.type === "image" || node.type === "video" ? node.id : null;
-  }, [selectedNodes]);
+  }, [multiSelectMode, selectedNodes]);
 
   const getIncoming = useCallback(
     (nodeId: string): IncomingInfo => computeIncomingInfo(nodesRef.current, edgesRef.current, nodeId),
@@ -681,6 +686,68 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     );
     setContextMenu(null);
   }, []);
+
+  const toggleNodeSelection = useCallback((id: string) => {
+    setNodes((current) =>
+      current.map((node) => (node.id === id ? { ...node, selected: !node.selected } : node)),
+    );
+    setEdges((current) =>
+      current.some((edge) => edge.selected)
+        ? current.map((edge) => ({ ...edge, selected: false }))
+        : current,
+    );
+    setContextMenu(null);
+    setCreateMenu(null);
+  }, []);
+
+  const toggleMultiSelectMode = useCallback(() => {
+    setMultiSelectMode((current) => {
+      const next = !current;
+      if (next) {
+        setContextMenu(null);
+        setCreateMenu(null);
+        setAppearanceOpen(false);
+        setHoveredNodeId(null);
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isNarrowScreen && multiSelectMode) setMultiSelectMode(false);
+  }, [isNarrowScreen, multiSelectMode]);
+
+  // Touch screens cannot hold Shift/Ctrl to add to a selection. In multi-select
+  // mode, node taps toggle selection in the capture phase so React Flow's
+  // single-select click handler does not clear the other selected nodes.
+  const handleCanvasClickCapture = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (!multiSelectMode) return;
+      const target = event.target as Element | null;
+      if (!target) return;
+      const nodeElement = target.closest(".react-flow__node");
+      if (nodeElement) {
+        if (
+          target.closest(
+            "button, a, input, textarea, select, [contenteditable='true'], .react-flow__resize-control",
+          )
+        ) {
+          return;
+        }
+        const nodeId = nodeElement.getAttribute("data-id");
+        if (!nodeId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        toggleNodeSelection(nodeId);
+        return;
+      }
+      if (target.closest(".react-flow__pane")) {
+        // Tapping empty canvas in multi-select mode keeps the current selection.
+        event.stopPropagation();
+      }
+    },
+    [multiSelectMode, toggleNodeSelection],
+  );
 
   const focusNode = useCallback(
     (id: string) => {
@@ -1324,6 +1391,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
 
   const handleWrapperDoubleClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (multiSelectMode) return;
       const target = event.target as HTMLElement | null;
       if (!target) return;
       if (
@@ -1339,7 +1407,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       setAppearanceOpen(false);
       setCreateMenu({ x: event.clientX, y: event.clientY, flow });
     },
-    [reactFlow],
+    [multiSelectMode, reactFlow],
   );
 
   const handleCreateFromConnection = useCallback(
@@ -1647,7 +1715,15 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     ? new Date(lastSavedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
     : "";
 
-  const effectiveTool = spaceHeld || ctrlHeld ? (tool === "select" ? "pan" : "select") : tool;
+  // Multi-select mode keeps panning available (drag empty canvas) and turns
+  // taps into toggles, so it always behaves like the pan tool on touch.
+  const effectiveTool = multiSelectMode
+    ? "pan"
+    : spaceHeld || ctrlHeld
+      ? tool === "select"
+        ? "pan"
+        : "select"
+      : tool;
 
   const hoveredNode = hoveredNodeId
     ? nodes.find((node) => node.id === hoveredNodeId) ?? null
@@ -1655,8 +1731,14 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const singleSelected = selectedNodes.length === 1 ? selectedNodes[0] : null;
   // Touch screens have no real hover: a tap can leave `hoveredNodeId` stuck, which
   // would pin the hover toolbar on screen after the node is dismissed. On narrow
-  // screens only show the toolbar for the single selected node.
-  const toolbarNode = isDragging ? null : isNarrowScreen ? singleSelected : hoveredNode ?? singleSelected;
+  // screens only show the toolbar for the single selected node (and never while
+  // multi-selecting, where the selection toolbar takes over).
+  const toolbarNode =
+    isDragging || multiSelectMode
+      ? null
+      : isNarrowScreen
+        ? singleSelected
+        : hoveredNode ?? singleSelected;
   const toolbarPosition = toolbarNode
     ? {
         left: viewportLive.x + (toolbarNode.position.x + nodeWidth(toolbarNode) / 2) * viewportLive.zoom,
@@ -1763,6 +1845,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           onDragOver={onDragOver}
           onDrop={onDrop}
           onDoubleClick={handleWrapperDoubleClick}
+          onClickCapture={handleCanvasClickCapture}
           data-testid="canvas-surface"
         >
           {/* Top bar */}
@@ -2022,6 +2105,8 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             onlyRenderVisibleElements
             selectionOnDrag={effectiveTool === "select"}
             panOnDrag={effectiveTool === "pan" ? true : [1]}
+            nodesDraggable={!multiSelectMode}
+            nodesConnectable={!multiSelectMode}
             multiSelectionKeyCode={["Meta", "Control", "Shift"]}
             selectionKeyCode="Shift"
             panActivationKeyCode={null}
@@ -2105,7 +2190,10 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           <div className="absolute bottom-[calc(16px_+_env(safe-area-inset-bottom))] left-1/2 z-20 flex max-w-[calc(100vw-12px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-xl border border-ink-600/85 bg-ink-850/90 p-1 shadow-[0_14px_40px_-18px_rgba(0,0,0,0.85)] backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
-              onClick={() => setTool((current) => (current === "select" ? "pan" : "select"))}
+              onClick={() => {
+                setMultiSelectMode(false);
+                setTool((current) => (current === "select" ? "pan" : "select"));
+              }}
               data-testid="tool-toggle"
               aria-label={tool === "select" ? "当前：选择 / 框选工具，点击切换为移动工具" : "当前：移动工具，点击切换为选择工具"}
               title={
@@ -2118,6 +2206,24 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
               {effectiveTool === "select" ? <MousePointer2 size={14} /> : <Hand size={14} />}
               <span className="hidden sm:inline">{effectiveTool === "select" ? "选择" : "移动"}</span>
             </button>
+            {isNarrowScreen && (
+              <button
+                type="button"
+                onClick={toggleMultiSelectMode}
+                data-testid="multi-select-toggle"
+                aria-label={multiSelectMode ? "退出多选模式" : "开启多选模式"}
+                aria-pressed={multiSelectMode}
+                title="多选模式：点选多个节点后打组、复制或删除"
+                className={
+                  multiSelectMode
+                    ? "focus-ring inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-brand-300/15 px-2 text-[11.5px] font-medium text-brand-200 transition"
+                    : "focus-ring inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium text-sand-200 transition hover:bg-ink-750 hover:text-brand-200"
+                }
+              >
+                <ListChecks size={14} />
+                多选
+              </button>
+            )}
             <div className="mx-0.5 h-5 w-px bg-ink-700" />
             <button
               type="button"
@@ -2314,6 +2420,38 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
               <Keyboard size={15} />
             </button>
           </div>
+
+          {/* Touch multi-select hint / actions */}
+          {multiSelectMode && (
+            <div
+              data-testid="multi-select-bar"
+              className="absolute left-1/2 top-[68px] z-30 flex max-w-[calc(100vw-16px)] -translate-x-1/2 items-center gap-1 rounded-full border border-brand-300/40 bg-ink-850/95 py-1 pl-3 pr-1 text-[11.5px] font-medium text-sand-200 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.9)] backdrop-blur-xl"
+            >
+              <ListChecks size={13} className="shrink-0 text-brand-300" />
+              <span className="whitespace-nowrap px-1" data-testid="multi-select-count">
+                多选模式 · 已选 {selectedNodes.length} 个
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (nodes.length > 0 && selectedNodes.length === nodes.length) clearSelection();
+                  else selectAll();
+                }}
+                data-testid="multi-select-all"
+                className="focus-ring inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full px-2 text-[11.5px] text-brand-200 transition hover:bg-brand-300/12"
+              >
+                {nodes.length > 0 && selectedNodes.length === nodes.length ? "取消全选" : "全选"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMultiSelectMode(false)}
+                data-testid="multi-select-done"
+                className="focus-ring inline-flex h-7 shrink-0 items-center rounded-full bg-brand-300 px-2.5 text-[11.5px] font-semibold text-ink-950 transition hover:brightness-105"
+              >
+                完成
+              </button>
+            </div>
+          )}
 
           {/* Center-bottom hint */}
           <div className="pointer-events-none absolute bottom-4 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-ink-700/70 bg-ink-900/70 px-3.5 py-1.5 text-[11px] text-sand-500 backdrop-blur-md lg:flex">

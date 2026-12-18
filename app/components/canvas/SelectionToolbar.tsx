@@ -48,52 +48,60 @@ export function SelectionToolbar({
     <div
       ref={ref}
       data-selection-toolbar
-      className="absolute z-[66] flex h-11 -translate-x-1/2 -translate-y-full items-center gap-1 rounded-xl border border-ink-600/90 bg-ink-850/95 px-1.5 text-sand-200 shadow-[0_18px_50px_-18px_rgba(0,0,0,0.9)] backdrop-blur-xl"
+      className="absolute z-[66] flex h-11 max-w-[calc(100vw-16px)] -translate-x-1/2 -translate-y-full items-center gap-0.5 rounded-xl border border-ink-600/90 bg-ink-850/95 px-1.5 text-sand-200 shadow-[0_18px_50px_-18px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:gap-1"
       style={{ left: position.left, top: position.top }}
       onMouseDown={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <span className="px-2 text-[11px] font-medium text-sand-400">已选 {count} 个节点</span>
+      <span className="whitespace-nowrap px-1.5 text-[11px] font-medium text-sand-400 sm:px-2">
+        已选 {count} 个节点
+      </span>
       <button
         type="button"
         onClick={onGroup}
         disabled={!canGroup}
         data-testid="selection-group"
+        aria-label="打组"
         className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11.5px] text-sand-200 transition hover:bg-ink-750 hover:text-brand-200 disabled:cursor-not-allowed disabled:opacity-40"
         title="打组（Ctrl/Cmd+G）"
       >
         <Group size={13} />
-        打组
+        <span className="hidden sm:inline">打组</span>
       </button>
       <button
         type="button"
         onClick={onUngroup}
         disabled={!canUngroup}
         data-testid="selection-ungroup"
+        aria-label="解组"
         className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11.5px] text-sand-200 transition hover:bg-ink-750 hover:text-brand-200 disabled:cursor-not-allowed disabled:opacity-40"
         title="解散分组（Ctrl/Cmd+Shift+G）"
       >
         <Ungroup size={13} />
-        解组
+        <span className="hidden sm:inline">解组</span>
       </button>
       <button
         type="button"
         onClick={onCopy}
+        data-testid="selection-copy"
+        aria-label="复制"
         className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11.5px] text-sand-200 transition hover:bg-ink-750 hover:text-brand-200"
         title="复制（Ctrl/Cmd+C）"
       >
         <Copy size={13} />
-        复制
+        <span className="hidden sm:inline">复制</span>
       </button>
       <button
         type="button"
         onClick={onDelete}
+        data-testid="selection-delete"
+        aria-label="删除"
         className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11.5px] text-red-300 transition hover:bg-red-500/15 hover:text-red-200"
         title="删除（Delete）"
       >
         <Trash2 size={13} />
-        删除
+        <span className="hidden sm:inline">删除</span>
       </button>
     </div>
   );

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   isRouteErrorResponse,
   Link,
@@ -29,7 +30,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <html lang="zh-CN" className="dark" data-theme="dark">
       <head>
         <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
         <meta name="theme-color" content="#0C0A0B" />
         <meta name="color-scheme" content="dark light" />
         <meta name="supported-color-schemes" content="dark light" />
@@ -50,6 +51,22 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  useEffect(() => {
+    // Disable browser page pinch-zoom / double-tap zoom on mobile. iOS Safari
+    // ignores `user-scalable=no` in the viewport meta, so block its gesture
+    // events as well; React Flow's canvas pinch-zoom uses touch events on the
+    // pane and is unaffected.
+    const preventPageZoom = (event: Event) => event.preventDefault();
+    document.addEventListener("gesturestart", preventPageZoom, { passive: false });
+    document.addEventListener("gesturechange", preventPageZoom, { passive: false });
+    document.addEventListener("gestureend", preventPageZoom, { passive: false });
+    return () => {
+      document.removeEventListener("gesturestart", preventPageZoom);
+      document.removeEventListener("gesturechange", preventPageZoom);
+      document.removeEventListener("gestureend", preventPageZoom);
+    };
+  }, []);
+
   return (
     <ToastProvider>
       <ApiKeyProvider>

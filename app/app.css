@@ -115,6 +115,10 @@ html {
   color-scheme: dark;
   background: var(--color-ink-950);
   scroll-behavior: smooth;
+  /* Disable double-tap zoom; pinch-zoom is blocked via viewport meta + JS. */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -126,6 +130,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
+  overscroll-behavior-y: none;
 }
 
 ::selection {
