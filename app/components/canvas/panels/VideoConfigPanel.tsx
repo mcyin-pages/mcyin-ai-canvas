@@ -1,21 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Link2, LoaderCircle, Sparkles, Square } from "lucide-react";
 import type { VideoNodeData } from "../../../lib/types";
 import { MODELS } from "../../../lib/constants";
-import { getErrorMessage, resolveVideoMedia } from "../../../lib/agnes";
-import { getIncomingInfo, getIncomingSources, getUpstreamMentionIds } from "../../../lib/graph";
-import { resolvePromptMentions, type MentionCandidate } from "../../../lib/mentions";
 import { buildVideoGenerationInput } from "../../../lib/request-inputs";
-import { copyText, cx, formatElapsed, parseUrlLines, truncate } from "../../../lib/utils";
+import { copyText, cx, formatElapsed } from "../../../lib/utils";
 import { useToast } from "../../../context/ToastContext";
-import { useCanvasCommands, useCanvasGraph } from "../CanvasActionsContext";
+import { useCanvasCommands } from "../CanvasActionsContext";
 import { CountBadge, NodeError } from "../nodes/NodeShell";
 import { RequestPreviewButton } from "./RequestPreviewModal";
 import { UpstreamList } from "./UpstreamList";
 import { VideoPromptSection } from "./video/VideoPromptSection";
 import { VideoKeyframeSection } from "./video/VideoKeyframeSection";
 import { VideoReferenceSection } from "./video/VideoReferenceSection";
-import type { KeyframePreview, ReferenceImageEntry, ReferencePreview } from "./video/video-panel-types";
+import { useVideoPanelModel } from "./video/useVideoPanelModel";
 
 export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData }) {
   const {
@@ -24,36 +21,21 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
     cancelNodeRun,
     openRequestPreview,
   } = useCanvasCommands();
-  const { nodes, edges } = useCanvasGraph();
+  const {
+    nodes,
+    edges,
+    sources,
+    incoming,
+    connectedImages,
+    localConnectedCount,
+    explicitAudioUrls,
+    autoReferenceMode,
+    keyframePreview,
+    referencePreview,
+    referenceImageEntries,
+    urlMentionCandidates,
+  } = useVideoPanelModel(id, data);
   const { toast } = useToast();
-  const upstreamMentionIds = useMemo(
-    () => getUpstreamMentionIds(nodes, edges, id),
-    [nodes, edges, id],
-  );
-  const mentions = useMemo(
-    () =>
-      resolvePromptMentions(data.prompt, nodes, {
-        allowImageMentions: data.mode !== "keyframe",
-        allowedNodeIds: upstreamMentionIds,
-      }),
-    [data.prompt, nodes, data.mode, upstreamMentionIds],
-  );
-  const sources = useMemo(() => getIncomingSources(nodes, edges, id), [nodes, edges, id]);
-  const baseIncoming = useMemo(
-    () => getIncomingInfo(nodes, edges, id, mentions.referencedIds),
-    [nodes, edges, id, mentions],
-  );
-  const incoming = useMemo(() => {
-    if (data.mode === "keyframe" || mentions.extraImages.length === 0) return baseIncoming;
-    const images = [...baseIncoming.images];
-    const imageUrls = [...baseIncoming.imageUrls];
-    for (const item of mentions.extraImages) {
-      if (imageUrls.includes(item.url)) continue;
-      imageUrls.push(item.url);
-      images.push({ nodeId: item.nodeId, url: item.url, isPublic: item.isPublic });
-    }
-    return { ...baseIncoming, images, imageUrls };
-  }, [baseIncoming, data.mode, mentions.extraImages]);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const copiedTimer = useRef<number | null>(null);
@@ -68,136 +50,6 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
   const busy = data.status === "running" || data.status === "queued" || data.status === "in_progress";
   const taskBusy = data.status === "queued" || data.status === "in_progress";
   const creating = data.status === "running";
-  const connectedImages = incoming.images;
-  const localConnectedCount = connectedImages.filter((item) => !item.isPublic).length;
-  const explicitImageUrls = useMemo(
-    () => parseUrlLines(data.refImageUrlInput),
-    [data.refImageUrlInput],
-  );
-  const explicitAudioUrls = useMemo(
-    () => parseUrlLines(data.refAudioUrlsInput),
-    [data.refAudioUrlsInput],
-  );
-  const autoReferenceMode =
-    explicitImageUrls.length > 0 ||
-    explicitAudioUrls.length > 0 ||
-    connectedImages.some((item) => item.isPublic);
-
-  const keyframePreview = useMemo<KeyframePreview>(() => {
-    if (data.mode !== "keyframe") return { media: null, error: "" };
-    try {
-      return {
-        media: resolveVideoMedia({
-          mode: "keyframe",
-          firstFrame: data.firstFrame,
-          lastFrame: data.lastFrame,
-          connectedImages: incoming.imageUrls,
-        }),
-        error: "",
-      };
-    } catch (error) {
-      return { media: null, error: getErrorMessage(error) };
-    }
-  }, [data.mode, data.firstFrame, data.lastFrame, incoming.imageUrls]);
-
-  const referencePreview = useMemo<ReferencePreview>(() => {
-    if (data.mode === "keyframe") {
-      return { images: [] as string[], audios: [] as string[], error: "" };
-    }
-    const connectedPublic = connectedImages.filter((item) => item.isPublic).map((item) => item.url);
-    // Connected upstream images are submitted first; manually entered URL images follow.
-    const mergedImages = Array.from(new Set([...connectedPublic, ...explicitImageUrls]));
-    const mergedAudios = Array.from(new Set(explicitAudioUrls));
-    try {
-      const media = resolveVideoMedia({
-        mode: "reference",
-        refImages: explicitImageUrls,
-        refAudios: explicitAudioUrls,
-        connectedImages: incoming.imageUrls,
-      });
-      return { images: media.images, audios: media.audios, error: "" };
-    } catch (error) {
-      return { images: mergedImages, audios: mergedAudios, error: getErrorMessage(error) };
-    }
-  }, [data.mode, explicitImageUrls, explicitAudioUrls, connectedImages, incoming.imageUrls]);
-
-  // Reference images merged into one list in submission order: connected upstream
-  // images first, then URL images, then non-public local images (not submitted).
-  const referenceImageEntries = useMemo<ReferenceImageEntry[]>(() => {
-    const connectedByUrl = new Map<string, (typeof connectedImages)[number]>();
-    for (const item of connectedImages) {
-      if (item.isPublic && !connectedByUrl.has(item.url)) connectedByUrl.set(item.url, item);
-    }
-    const urlIndices = new Map<string, number>();
-    explicitImageUrls.forEach((url, index) => {
-      if (!urlIndices.has(url)) urlIndices.set(url, index);
-    });
-    const entries: ReferenceImageEntry[] = referencePreview.images.map((url, index) => {
-      const connected = connectedByUrl.get(url);
-      return {
-        key: `${connected ? "connected" : "url"}-${url}-${index}`,
-        url,
-        pictureNumber: index + 1,
-        origin: connected ? "connected" : "url",
-        nodeId: connected?.nodeId,
-        urlIndex: connected ? undefined : urlIndices.get(url),
-      };
-    });
-    for (const item of connectedImages) {
-      if (item.isPublic) continue;
-      entries.push({
-        key: `local-${item.nodeId}-${item.url}`,
-        url: item.url,
-        pictureNumber: 0,
-        origin: "connected",
-        nodeId: item.nodeId,
-      });
-    }
-    return entries;
-  }, [referencePreview.images, connectedImages, explicitImageUrls]);
-
-  // Reference materials become `@` candidates so they can be inserted into the
-  // prompt as <Picture N> / <Audio N> tokens. Picture numbering matches the
-  // resolved reference list (connected public images first, explicit URLs after).
-  const urlMentionCandidates = useMemo<MentionCandidate[]>(() => {
-    if (data.mode === "keyframe") return [];
-    const connectedPublicUrls = new Set(
-      connectedImages.filter((item) => item.isPublic).map((item) => item.url),
-    );
-    const list: MentionCandidate[] = [];
-    for (let index = 0; index < referencePreview.images.length; index += 1) {
-      const url = referencePreview.images[index];
-      const pictureNumber = index + 1;
-      const fromUrl = !connectedPublicUrls.has(url) && explicitImageUrls.includes(url);
-      list.push({
-        id: `reference-image-${index}`,
-        title: `参考图片 ${pictureNumber}（${fromUrl ? "URL" : "连线"}）`,
-        kind: "picture",
-        subtitle: `<Picture ${pictureNumber}> · ${truncate(url.replace(/^https?:\/\//, ""), 42)}`,
-        insertText: `<Picture ${pictureNumber}>`,
-        previewUrl: url,
-      });
-    }
-    for (let index = 0; index < referencePreview.audios.length; index += 1) {
-      const url = referencePreview.audios[index];
-      list.push({
-        id: `reference-audio-${index}`,
-        title: `参考音频 ${index + 1}（${explicitAudioUrls.includes(url) ? "URL" : "连线"}）`,
-        kind: "audio",
-        subtitle: `<Audio ${index + 1}> · ${truncate(url.replace(/^https?:\/\//, ""), 42)}`,
-        insertText: `<Audio ${index + 1}>`,
-        previewUrl: url,
-      });
-    }
-    return list;
-  }, [
-    data.mode,
-    explicitImageUrls,
-    explicitAudioUrls,
-    connectedImages,
-    referencePreview.images,
-    referencePreview.audios,
-  ]);
 
   async function handleCopyUrl() {
     if (!data.videoUrl) return;

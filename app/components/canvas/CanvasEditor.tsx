@@ -4,9 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
-  type DragEvent,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   Background,
@@ -22,25 +20,19 @@ import {
   type OnConnect,
   type OnEdgesChange,
   type OnNodesChange,
-  type ReactFlowInstance,
-  type XYPosition,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Link, useNavigate } from "react-router";
-import { Plus, Sparkles, Type } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { LogoMark } from "../Logo";
 import { Button } from "../ui/Button";
-import { ConfirmDialog } from "../ui/ConfirmDialog";
-import { Lightbox } from "./modals/Lightbox";
-import { HelpModal } from "./modals/HelpModal";
 import {
   CanvasCommandsContext,
   CanvasGraphContext,
   CanvasPanelContext,
   CanvasSettingsContext,
   type CanvasCommandsValue,
-  type CreatableNodeKind,
   type UpdateNodeData,
 } from "./CanvasActionsContext";
 import { NoteNode } from "./nodes/NoteNode";
@@ -50,11 +42,12 @@ import { VideoNode } from "./nodes/VideoNode";
 import { GroupNode } from "./nodes/GroupNode";
 import { DisconnectableEdge } from "./edges/DisconnectableEdge";
 import { CanvasContextMenus, type ContextMenuState, type CreateMenuState } from "./CanvasContextMenus";
+import { CanvasEmptyState, CanvasModals, CanvasSidePanelOverlay } from "./CanvasOverlays";
+import { useCanvasClipboard } from "./hooks/useCanvasClipboard";
+import { useCanvasNodeCreation } from "./hooks/useCanvasNodeCreation";
+import { useCanvasSelection } from "./hooks/useCanvasSelection";
 import { NodeHoverToolbar } from "./NodeHoverToolbar";
 import { SelectionToolbar } from "./SelectionToolbar";
-import { SidePanel } from "./SidePanel";
-import { NodeInfoModal } from "./panels/NodeInfoModal";
-import { RequestPreviewModal } from "./panels/RequestPreviewModal";
 import { CanvasAppearancePanel } from "./panels/CanvasAppearancePanel";
 import { useCanvasGeneration } from "./hooks/useCanvasGeneration";
 import { useCanvasPersistence } from "./hooks/useCanvasPersistence";
@@ -66,57 +59,36 @@ import { useProjectsActions } from "../../context/ProjectsContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useToast } from "../../context/ToastContext";
 import type {
-  CanvasAssetRecord,
   CanvasEdge,
   CanvasNode,
   CanvasNodeData,
   CanvasNodeDataPatch,
-  CanvasNodeKind,
   ImageNodeData,
   LightboxPayload,
-  Project,
   ProjectSettings,
   VideoNodeData,
 } from "../../lib/types";
 import { getErrorMessage } from "../../lib/agnes";
-import {
-  createImageNode,
-  createNoteNode,
-  createTextNode,
-  defaultImageData,
-  defaultTextData,
-  makeEdge,
-} from "../../lib/projects";
+import { createTextNode, defaultTextData, makeEdge } from "../../lib/projects";
 import {
   getIncomingInfo as computeIncomingInfo,
-  getNodeTitle,
   validateConnection,
 } from "../../lib/graph";
 import {
   canGroupSelectedNodes,
   canUngroupSelectedNodes,
   getGroupId,
-  groupNodes,
   nodeBounds,
-  nodeHeight,
   nodeWidth,
   resolveGroupMembership,
-  ungroupNodes,
 } from "../../lib/groups";
-import {
-  buildCopyFragment,
-  buildDuplicatePayload,
-  pasteFragment,
-  type CanvasClipboardFragment,
-} from "../../lib/clipboard";
 import { useCanvasHistory, type GraphSnapshot } from "../../lib/history";
 import { tidyCanvasLayout } from "../../lib/layout";
 import { useIsNarrow } from "../../lib/useIsNarrow";
-import { downloadProjectJson, putAsset } from "../../lib/storage";
+import { downloadProjectJson } from "../../lib/storage";
 import {
   applyNodeChangesWithGroups,
   canvasGraphViewSignature,
-  createCanvasNodeByKind,
 } from "../../lib/canvas-commands";
 import {
   CanvasMainToolbar,
@@ -125,13 +97,7 @@ import {
   CanvasToolPalette,
   CanvasViewControls,
 } from "./CanvasChrome";
-import {
-  downloadUrl,
-  fileStem,
-  fileToLosslessDataUrl,
-  pickImageFile,
-  uid,
-} from "../../lib/utils";
+import { downloadUrl } from "../../lib/utils";
 import type { IncomingInfo } from "../../lib/graph";
 
 const nodeTypes = {
@@ -195,17 +161,10 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
-  const clipboardRef = useRef<CanvasClipboardFragment | null>(null);
   const dragIdsRef = useRef<Set<string>>(new Set());
   const hoverTimerRef = useRef<number | null>(null);
   const toolbarHoverRef = useRef(false);
   const connectStartRef = useRef<{ x: number; y: number } | null>(null);
-  const multiSelectPointerRef = useRef<{
-    id: string;
-    pointerId: number;
-    x: number;
-    y: number;
-  } | null>(null);
 
   nodesRef.current = nodes;
   edgesRef.current = edges;
@@ -269,7 +228,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     loadState,
     name,
     setName,
-    viewport,
     setViewport,
     initialViewport,
     shouldFitView,
@@ -309,6 +267,62 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     needsViewportCheckRef,
     fitPadding,
   });
+
+  const {
+    clearSelection,
+    selectAll,
+    toggleMultiSelectMode,
+    handleCanvasPointerDownCapture,
+    handleCanvasPointerUpCapture,
+    handleCanvasClickCapture,
+    focusNode,
+  } = useCanvasSelection({
+    nodesRef,
+    setNodes,
+    setEdges,
+    isNarrowScreen,
+    multiSelectMode,
+    setMultiSelectMode,
+    setContextMenu,
+    setCreateMenu,
+    setAppearanceOpen,
+    setHoveredNodeId,
+  });
+
+  const {
+    addNode,
+    addUploadedImage,
+    uploadIntoImageNode,
+    triggerUploadNew,
+    onDragStart,
+    onDragOver,
+    onDrop,
+    handleCreateFromConnection,
+  } = useCanvasNodeCreation({
+    reactFlow,
+    nodesRef,
+    edgesRef,
+    findPositionForNewNode,
+    createMenu,
+    setCreateMenu,
+    setContextMenu,
+    setNodes,
+    setEdges,
+    updateNodeData,
+    toast,
+  });
+
+  const { groupSelection, ungroupSelection, duplicateNode, copySelection, pasteClipboard } =
+    useCanvasClipboard({
+      nodesRef,
+      edgesRef,
+      setNodes,
+      setEdges,
+      setContextMenu,
+      getCanvasCenter,
+      addUploadedImage,
+      toast,
+    });
 
   const selectedNodes = useMemo(() => nodes.filter((node) => node.selected), [nodes]);
   const selectedIds = useMemo(() => new Set(selectedNodes.map((node) => node.id)), [selectedNodes]);
@@ -387,140 +401,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     return validateConnection(nodesRef.current, edgesRef.current, candidate).ok;
   }, []);
 
-  /* ------------------------------- Selections ------------------------------ */
-  const clearSelection = useCallback(() => {
-    setNodes((current) =>
-      current.some((node) => node.selected)
-        ? current.map((node) => ({ ...node, selected: false }))
-        : current,
-    );
-    setEdges((current) =>
-      current.some((edge) => edge.selected)
-        ? current.map((edge) => ({ ...edge, selected: false }))
-        : current,
-    );
-    setContextMenu(null);
-    setCreateMenu(null);
-    setAppearanceOpen(false);
-  }, []);
-
-  const selectAll = useCallback(() => {
-    setNodes((current) => current.map((node) => ({ ...node, selected: true })));
-    setEdges((current) =>
-      current.some((edge) => edge.selected)
-        ? current.map((edge) => ({ ...edge, selected: false }))
-        : current,
-    );
-    setContextMenu(null);
-  }, []);
-
-  const toggleNodeSelection = useCallback((id: string) => {
-    setNodes((current) =>
-      current.map((node) => (node.id === id ? { ...node, selected: !node.selected } : node)),
-    );
-    setEdges((current) =>
-      current.some((edge) => edge.selected)
-        ? current.map((edge) => ({ ...edge, selected: false }))
-        : current,
-    );
-    setContextMenu(null);
-    setCreateMenu(null);
-  }, []);
-
-  const toggleMultiSelectMode = useCallback(() => {
-    setMultiSelectMode((current) => {
-      const next = !current;
-      if (next) {
-        setContextMenu(null);
-        setCreateMenu(null);
-        setAppearanceOpen(false);
-        setHoveredNodeId(null);
-      }
-      return next;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!isNarrowScreen && multiSelectMode) setMultiSelectMode(false);
-  }, [isNarrowScreen, multiSelectMode]);
-
-  // Touch screens cannot hold Shift/Ctrl to add to a selection. In multi-select
-  // mode, a tap on a node toggles its selection. We detect taps from pointer
-  // events in the capture phase (not `click`) because embedded players / inputs
-  // inside nodes can swallow click events; the distance check ignores drags.
-  const handleCanvasPointerDownCapture = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      multiSelectPointerRef.current = null;
-      if (!multiSelectMode || event.button !== 0) return;
-      const target = event.target as Element | null;
-      if (!target) return;
-      const nodeElement = target.closest(".react-flow__node");
-      if (!nodeElement || target.closest(".react-flow__resize-control")) return;
-      const nodeId = nodeElement.getAttribute("data-id");
-      if (!nodeId) return;
-      multiSelectPointerRef.current = {
-        id: nodeId,
-        pointerId: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-      };
-    },
-    [multiSelectMode],
-  );
-
-  const handleCanvasPointerUpCapture = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!multiSelectMode) return;
-      const start = multiSelectPointerRef.current;
-      multiSelectPointerRef.current = null;
-      if (!start || start.pointerId !== event.pointerId) return;
-      const target = event.target as Element | null;
-      const nodeElement = target?.closest?.(".react-flow__node");
-      if (!nodeElement || nodeElement.getAttribute("data-id") !== start.id) return;
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
-      event.preventDefault();
-      event.stopPropagation();
-      toggleNodeSelection(start.id);
-    },
-    [multiSelectMode, toggleNodeSelection],
-  );
-
-  // Swallow React Flow's default single-select click on nodes and its
-  // clear-selection click on the pane after our pointer handlers ran.
-  const handleCanvasClickCapture = useCallback(
-    (event: ReactMouseEvent<HTMLDivElement>) => {
-      if (!multiSelectMode) return;
-      const target = event.target as Element | null;
-      if (!target) return;
-      if (target.closest(".react-flow__node") || target.closest(".react-flow__pane")) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    },
-    [multiSelectMode],
-  );
-
-  const focusNode = useCallback(
-    (id: string) => {
-      const node = nodesRef.current.find((item) => item.id === id);
-      if (!node) return;
-      setNodes((current) =>
-        current.map((item) => ({ ...item, selected: item.id === id })),
-      );
-      setEdges((current) =>
-        current.some((edge) => edge.selected)
-          ? current.map((edge) => ({ ...edge, selected: false }))
-          : current,
-      );
-      const zoom = Math.max(reactFlow.getZoom(), 0.6);
-      const centerX = node.position.x + nodeWidth(node) / 2;
-      const centerY = node.position.y + nodeHeight(node) / 2 + 150;
-      void reactFlow.setCenter(centerX, centerY, { zoom, duration: 360 });
-      setContextMenu(null);
-    },
-    [reactFlow],
-  );
-
   /* -------------------------------- Deletion ------------------------------- */
   const deleteNodes = useCallback(
     (ids: string[]) => {
@@ -571,221 +451,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       setEdges((current) => current.filter((edge) => !edgeIds.has(edge.id)));
     }
   }, [deleteNodes]);
-
-  /* ------------------------------ Node creation ---------------------------- */
-
-  const addNode = useCallback(
-    (kind: CreatableNodeKind, position?: XYPosition): string | null => {
-      const at = findPositionForNewNode(kind, position);
-      const node = createCanvasNodeByKind(kind, at);
-      setNodes((current) => [
-        ...current.map((item) => ({ ...item, selected: false })),
-        { ...node, selected: true },
-      ]);
-      setEdges((current) =>
-        current.some((edge) => edge.selected)
-          ? current.map((edge) => ({ ...edge, selected: false }))
-          : current,
-      );
-      setContextMenu(null);
-      setCreateMenu(null);
-      return node.id;
-    },
-    [findPositionForNewNode],
-  );
-
-  const addUploadedImage = useCallback(
-    (url: string, position?: XYPosition): string => {
-      const at = findPositionForNewNode("image", position);
-      const slotId = uid("img");
-      const node = createImageNode(
-        at,
-        defaultImageData("", {
-          ratio: "1:1",
-          uploadedUrl: url,
-          imageUrl: url,
-          images: [{ id: slotId, url, createdAt: Date.now() }],
-          primaryImageId: slotId,
-          source: "upload",
-          status: "success",
-        }),
-        uid("image"),
-      );
-      setNodes((current) => [
-        ...current.map((item) => ({ ...item, selected: false })),
-        { ...node, selected: true },
-      ]);
-      setContextMenu(null);
-      setCreateMenu(null);
-      return node.id;
-    },
-    [findPositionForNewNode],
-  );
-
-  const rememberAsset = useCallback(async (assetName: string, dataUrl: string) => {
-    try {
-      const asset: CanvasAssetRecord = {
-        id: uid("asset"),
-        name: assetName || "上传图片",
-        dataUrl,
-        createdAt: Date.now(),
-      };
-      await putAsset(asset);
-    } catch {
-      // Saving to the asset library is best-effort.
-    }
-  }, []);
-
-  const uploadIntoImageNode = useCallback(
-    async (id: string) => {
-      const file = await pickImageFile();
-      if (!file) return;
-      try {
-        const dataUrl = await fileToLosslessDataUrl(file);
-        updateNodeData(id, (current) => {
-          const image = current as ImageNodeData;
-          const previous = image.images?.length ? image.images : [];
-          const slot = { id: uid("img"), url: dataUrl, createdAt: Date.now() };
-          return {
-            ...image,
-            uploadedUrl: dataUrl,
-            imageUrl: dataUrl,
-            images: [...previous, slot],
-            primaryImageId: slot.id,
-            source: "upload",
-            status: "success",
-            error: undefined,
-          };
-        });
-        void rememberAsset(fileStem(file.name), dataUrl);
-        toast("图片已载入节点，可直接生成或作为下游参考。", "success");
-      } catch (error) {
-        toast(getErrorMessage(error), "error");
-      }
-    },
-    [rememberAsset, toast, updateNodeData],
-  );
-
-  const triggerUploadNew = useCallback(
-    async (position?: XYPosition) => {
-      const file = await pickImageFile();
-      if (!file) return;
-      try {
-        const dataUrl = await fileToLosslessDataUrl(file);
-        addUploadedImage(dataUrl, position);
-        void rememberAsset(fileStem(file.name), dataUrl);
-        toast("图片素材已添加到画布。", "success");
-      } catch (error) {
-        toast(getErrorMessage(error), "error");
-      }
-    },
-    [addUploadedImage, rememberAsset, toast],
-  );
-
-  /* ------------------------------ Groups / copy ---------------------------- */
-  const groupSelection = useCallback(() => {
-    const ids = new Set(nodesRef.current.filter((node) => node.selected).map((node) => node.id));
-    if (!canGroupSelectedNodes(ids, nodesRef.current)) {
-      toast("请选择至少两个可打组的节点。", "info");
-      return;
-    }
-    const result = groupNodes(ids, nodesRef.current, edgesRef.current);
-    if (!result) return;
-    setNodes(result.nodes);
-    setEdges(result.edges);
-    setContextMenu(null);
-    toast("已打组，拖动组即可整体移动。", "success");
-  }, [toast]);
-
-  const ungroupSelection = useCallback(
-    (idsArg?: string[]) => {
-      const ids = new Set(idsArg ?? nodesRef.current.filter((node) => node.selected).map((node) => node.id));
-      if (!canUngroupSelectedNodes(ids, nodesRef.current)) {
-        toast("请选择分组或组内节点。", "info");
-        return;
-      }
-      const result = ungroupNodes(ids, nodesRef.current);
-      const remainingIds = new Set(result.nodes.map((node) => node.id));
-      setNodes(result.nodes);
-      setEdges((current) => current.filter((edge) => remainingIds.has(edge.source) && remainingIds.has(edge.target)));
-      setContextMenu(null);
-      toast("已解散分组。", "success");
-    },
-    [toast],
-  );
-
-  const duplicateNode = useCallback((id: string) => {
-    const payload = buildDuplicatePayload(id, nodesRef.current, edgesRef.current);
-    if (!payload) return;
-    setNodes((current) => [
-      ...current.map((node) => ({ ...node, selected: false })),
-      ...payload.nodes,
-    ]);
-    if (payload.edges.length) setEdges((current) => [...current, ...payload.edges]);
-    setContextMenu(null);
-  }, []);
-
-  const copySelection = useCallback(async () => {
-    const ids = new Set(nodesRef.current.filter((node) => node.selected).map((node) => node.id));
-    if (!ids.size) return;
-    const fragment = buildCopyFragment(nodesRef.current, edgesRef.current, ids);
-    if (!fragment) return;
-    clipboardRef.current = fragment;
-    toast(`已复制 ${fragment.nodes.length} 个节点。`, "success");
-  }, [toast]);
-
-  const pasteClipboard = useCallback(async () => {
-    const fragment = clipboardRef.current;
-    if (fragment) {
-      const payload = pasteFragment(fragment, { x: 40, y: 40 });
-      setNodes((current) => [
-        ...current.map((node) => ({ ...node, selected: false })),
-        ...payload.nodes,
-      ]);
-      if (payload.edges.length) setEdges((current) => [...current, ...payload.edges]);
-      setContextMenu(null);
-      toast(`已粘贴 ${payload.nodes.length} 个节点。`, "success");
-      return;
-    }
-
-    const position = getCanvasCenter();
-    try {
-      if (navigator.clipboard?.read) {
-        const items = await navigator.clipboard.read();
-        for (const item of items) {
-          const imageType = item.types.find((type) => type.startsWith("image/"));
-          if (!imageType) continue;
-          const blob = await item.getType(imageType);
-          const extension = imageType.split("/")[1] ?? "png";
-          const file = new File([blob], `clipboard.${extension}`, { type: imageType });
-          const dataUrl = await fileToLosslessDataUrl(file);
-          addUploadedImage(dataUrl, position);
-          toast("已从剪贴板添加图片。", "success");
-          return;
-        }
-      }
-    } catch {
-      // Clipboard image permission may be denied; fall through to text.
-    }
-    try {
-      const text = await navigator.clipboard?.readText?.();
-      if (text && text.trim()) {
-        const node = createNoteNode(position, {
-          title: "剪贴板文本",
-          content: text.trim().slice(0, 20000),
-        });
-        setNodes((current) => [
-          ...current.map((item) => ({ ...item, selected: false })),
-          { ...node, selected: true },
-        ]);
-        toast("已从剪贴板添加便签。", "success");
-        return;
-      }
-    } catch {
-      // Ignore clipboard access errors.
-    }
-    toast("剪贴板为空或没有访问权限。", "info");
-  }, [addUploadedImage, getCanvasCenter, toast]);
 
   const renameNode = useCallback(
     (id: string, title: string) => {
@@ -873,95 +538,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   }, [abortAll, toast]);
 
   const openLightbox = useCallback((payload: LightboxPayload) => setLightbox(payload), []);
-
-  /* ------------------------------- Drag & drop ----------------------------- */
-  const onDragStart = useCallback((event: DragEvent<HTMLButtonElement>, kind: string) => {
-    event.dataTransfer.setData("application/x-mcyin-node", kind);
-    event.dataTransfer.effectAllowed = "copy";
-  }, []);
-
-  const onDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
-    const types = event.dataTransfer.types;
-    if (types.includes("application/x-mcyin-node") || types.includes("Files")) {
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-    }
-  }, []);
-
-  const onDrop = useCallback(
-    (event: DragEvent<HTMLDivElement>) => {
-      const raw = event.dataTransfer.getData("application/x-mcyin-node");
-      if (raw) {
-        event.preventDefault();
-        const kind = raw as CanvasNodeKind;
-        if (!["text", "image", "video", "note"].includes(kind)) return;
-        const position = reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-        addNode(kind as CreatableNodeKind, position);
-        return;
-      }
-
-      const files = Array.from(event.dataTransfer.files ?? []);
-      if (!files.length) return;
-      event.preventDefault();
-      const position = reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-      const targetNodeId =
-        (event.target as HTMLElement | null)?.closest(".react-flow__node")?.getAttribute("data-id") ?? null;
-      const targetNode = targetNodeId
-        ? nodesRef.current.find((node) => node.id === targetNodeId) ?? null
-        : null;
-
-      void (async () => {
-        for (const file of files) {
-          if (file.type.startsWith("image/")) {
-            try {
-              const dataUrl = await fileToLosslessDataUrl(file);
-              if (targetNode?.type === "image") {
-                updateNodeData(targetNode.id, (current) => {
-                  const image = current as ImageNodeData;
-                  const previous = image.images?.length ? image.images : [];
-                  const slot = { id: uid("img"), url: dataUrl, createdAt: Date.now() };
-                  return {
-                    ...image,
-                    uploadedUrl: dataUrl,
-                    imageUrl: dataUrl,
-                    images: [...previous, slot],
-                    primaryImageId: slot.id,
-                    source: "upload",
-                    status: "success",
-                    error: undefined,
-                  };
-                });
-                toast("图片已载入节点。", "success");
-              } else {
-                addUploadedImage(dataUrl, position);
-                toast("图片已添加到画布。", "success");
-              }
-              void rememberAsset(fileStem(file.name), dataUrl);
-            } catch (error) {
-              toast(getErrorMessage(error), "error");
-            }
-          } else if (file.type.startsWith("text/") || /\.(txt|md|markdown)$/i.test(file.name)) {
-            try {
-              const text = await file.text();
-              if (!text.trim()) continue;
-              const node = createNoteNode(position, {
-                title: fileStem(file.name) || "文本便签",
-                content: text.slice(0, 20000),
-              });
-              setNodes((current) => [
-                ...current.map((item) => ({ ...item, selected: false })),
-                { ...node, selected: true },
-              ]);
-              toast(`已导入 ${file.name}。`, "success");
-            } catch {
-              toast(`读取文件 ${file.name} 失败。`, "error");
-            }
-          }
-        }
-      })();
-    },
-    [addNode, addUploadedImage, reactFlow, rememberAsset, toast, updateNodeData],
-  );
 
   /* ------------------------------ Pointer actions -------------------------- */
   const handleNodeDragStart = useCallback(
@@ -1139,67 +715,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       setCreateMenu({ x: event.clientX, y: event.clientY, flow });
     },
     [multiSelectMode, reactFlow],
-  );
-
-  const handleCreateFromConnection = useCallback(
-    (kind: CreatableNodeKind) => {
-      if (!createMenu) return;
-      const targetId = createMenu.targetNodeId;
-      if (targetId) {
-        const target = nodesRef.current.find((node) => node.id === targetId);
-        if (!target || kind === "video") return;
-        const at = findPositionForNewNode(kind, createMenu.flow);
-        const node = createCanvasNodeByKind(kind, at);
-        const connection: Connection = {
-          source: node.id,
-          target: target.id,
-          sourceHandle: "out",
-          targetHandle: "in",
-        };
-        const check = validateConnection([...nodesRef.current, node], edgesRef.current, connection);
-        setNodes((current) => [
-          ...current.map((item) => ({ ...item, selected: false })),
-          { ...node, selected: true },
-        ]);
-        if (check.ok) {
-          const edge = makeEdge(node.id, target.id);
-          edge.sourceHandle = "out";
-          edge.targetHandle = "in";
-          setEdges((current) => [...current, edge]);
-        } else if (check.reason) {
-          toast(check.reason, "info");
-        }
-        setCreateMenu(null);
-        return;
-      }
-      const sourceNodeId = createMenu.sourceNodeId;
-      if (!sourceNodeId) return;
-      const source = nodesRef.current.find((node) => node.id === sourceNodeId);
-      if (!source || kind === "note") return;
-      const at = findPositionForNewNode(kind, createMenu.flow);
-      const node = createCanvasNodeByKind(kind, at);
-      const connection: Connection = {
-        source: source.id,
-        target: node.id,
-        sourceHandle: "out",
-        targetHandle: "in",
-      };
-      const check = validateConnection([...nodesRef.current, node], edgesRef.current, connection);
-      setNodes((current) => [
-        ...current.map((item) => ({ ...item, selected: false })),
-        { ...node, selected: true },
-      ]);
-      if (check.ok) {
-        const edge = makeEdge(source.id, node.id);
-        edge.sourceHandle = "out";
-        edge.targetHandle = "in";
-        setEdges((current) => [...current, edge]);
-      } else if (check.reason) {
-        toast(check.reason, "info");
-      }
-      setCreateMenu(null);
-    },
-    [createMenu, findPositionForNewNode, toast],
   );
 
   /* -------------------------------- Keyboard ------------------------------- */
@@ -1468,14 +983,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
         onContextMenuCapture={handleCanvasContextMenuCapture}
       >
         {sidePanelOpen && (
-          <>
-            <div
-              className="fixed inset-0 z-[140] bg-black/55 backdrop-blur-[1px] sm:hidden"
-              aria-hidden="true"
-              data-testid="side-panel-backdrop"
-              onClick={() => setSidePanelOpen(false)}
-            />
-            <SidePanel
+          <CanvasSidePanelOverlay
             nodes={nodes}
             onClose={() => setSidePanelOpen(false)}
             onAddNode={(kind) => {
@@ -1503,7 +1011,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
               if (isNarrowScreen) setSidePanelOpen(false);
             }}
           />
-          </>
         )}
 
         <div
@@ -1712,24 +1219,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           </ReactFlow>
 
           {/* Empty-canvas helper */}
-          {nodes.length === 0 && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-4">
-              <div className="pointer-events-auto w-full max-w-sm rounded-2xl border border-ink-700/80 bg-ink-850/90 p-6 text-center shadow-2xl backdrop-blur-xl">
-                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-brand-300/25 bg-brand-300/10 text-brand-300">
-                  <Sparkles size={20} />
-                </div>
-                <h2 className="mt-3.5 font-display text-base font-semibold text-cream">画布空空如也</h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-sand-400">
-                  从左侧工具栏添加文本、图片、视频或便签节点，双击空白也能快速创建。
-                </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  <Button size="sm" leftIcon={<Type size={14} />} onClick={() => addNode("text")}>
-                    添加文本节点
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
+          {nodes.length === 0 && <CanvasEmptyState onAddNode={addNode} />}
 
           {/* Bottom-center main toolbar */}
           <CanvasMainToolbar
@@ -1894,19 +1384,18 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             onDeleteEdge={deleteEdge}
             onCreateFromConnection={handleCreateFromConnection}
           />
-          <Lightbox payload={lightbox} onClose={() => setLightbox(null)} />
-          <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
-          <NodeInfoModal node={infoNode} onClose={() => setInfoNodeId(null)} />
-          <RequestPreviewModal nodeId={previewNodeId} onClose={() => setPreviewNodeId(null)} />
-          <ConfirmDialog
-            open={confirmClearOpen}
-            title="清空画布"
-            description="将移除画布上的全部节点与连线，且无法通过撤销恢复。确定继续吗？"
-            confirmLabel="清空画布"
-            danger
-            onConfirm={clearCanvas}
-            onClose={() => setConfirmClearOpen(false)}
-            testId="clear-canvas-confirm"
+          <CanvasModals
+            lightbox={lightbox}
+            onCloseLightbox={() => setLightbox(null)}
+            helpOpen={helpOpen}
+            onCloseHelp={() => setHelpOpen(false)}
+            infoNode={infoNode}
+            onCloseInfo={() => setInfoNodeId(null)}
+            previewNodeId={previewNodeId}
+            onClosePreview={() => setPreviewNodeId(null)}
+            confirmClearOpen={confirmClearOpen}
+            onConfirmClear={clearCanvas}
+            onCloseConfirmClear={() => setConfirmClearOpen(false)}
           />
         </div>
       </div>

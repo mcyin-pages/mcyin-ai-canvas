@@ -7,7 +7,7 @@ import {
   useState,
   type ChangeEvent,
   type KeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import type { MentionCandidate } from "../../lib/mentions";
 import {
@@ -20,14 +20,11 @@ import {
   type PromptSegment,
 } from "../../lib/prompt-model";
 import { getUpstreamMentionIds } from "../../lib/graph";
-import { cx } from "../../lib/utils";
 import { useCanvasGraph } from "./CanvasActionsContext";
 
 import {
   collectMirrorSegments,
   measureCaretAt,
-  measureAllCaretPositions,
-  indexFromPoint,
   measureSelectionBoxes,
   overlayCaretEqual,
   selectionBoxesEqual,
@@ -35,7 +32,9 @@ import {
   type OverlaySelectionBox,
 } from "./prompt-overlay";
 import { PromptMentionMenu } from "./PromptMentionMenu";
+import { PromptMirror } from "./PromptMirror";
 import { PromptTokenPreviewCard, type HoveredPromptToken } from "./PromptTokenPreviewCard";
+import { usePromptPointer } from "./usePromptPointer";
 export function PromptTextarea({
   nodeId,
   value,
@@ -69,7 +68,6 @@ export function PromptTextarea({
   );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mirrorContentRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ anchor: number; positions: OverlayCaret[] } | null>(null);
   const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [caret, setCaret] = useState<OverlayCaret | null>(null);
@@ -142,6 +140,13 @@ export function PromptTextarea({
     }
   }, []);
 
+  const { dragRef, syncMirrorScroll, handleTextareaPointerDown } = usePromptPointer({
+    textareaRef,
+    mirrorContentRef,
+    valueRef,
+    syncOverlay,
+  });
+
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
     const pending = pendingSelectionRef.current;
@@ -206,101 +211,20 @@ export function PromptTextarea({
 
   const open = trigger !== null;
 
-  function syncMirrorScroll() {
-    const textarea = textareaRef.current;
-    const mirrorContent = mirrorContentRef.current;
-    if (!textarea || !mirrorContent) return;
-    mirrorContent.style.transform = `translate(${-textarea.scrollLeft}px, ${-textarea.scrollTop}px)`;
-  }
-
-  function handleTextareaPointerDown(event: ReactPointerEvent<HTMLTextAreaElement>) {
+  function handleTokenMouseDown(
+    segment: Extract<PromptSegment, { type: "token" }>,
+    event: ReactMouseEvent<HTMLSpanElement>,
+  ) {
     if (event.button !== 0) return;
-    const textarea = event.currentTarget;
-    const content = mirrorContentRef.current;
-    if (event.pointerType === "touch") {
-      const pointerId = event.pointerId;
-      const startX = event.clientX;
-      const startY = event.clientY;
-      let moved = false;
-      const handleTouchMove = (moveEvent: PointerEvent) => {
-        if (moveEvent.pointerId !== pointerId) return;
-        if (Math.abs(moveEvent.clientX - startX) > 6 || Math.abs(moveEvent.clientY - startY) > 6) {
-          moved = true;
-        }
-      };
-      const finishTouch = (finishEvent: PointerEvent) => {
-        if (finishEvent.pointerId !== pointerId) return;
-        window.removeEventListener("pointermove", handleTouchMove);
-        window.removeEventListener("pointerup", finishTouch);
-        window.removeEventListener("pointercancel", finishTouch);
-        if (moved) return;
-        window.requestAnimationFrame(() => {
-          const currentTextarea = textareaRef.current;
-          const currentContent = mirrorContentRef.current;
-          if (!currentTextarea || !currentContent) return;
-          currentTextarea.focus();
-          const { segments: layoutSegments, total } = collectMirrorSegments(currentContent);
-          const positions = measureAllCaretPositions(
-            currentContent,
-            layoutSegments,
-            total,
-            valueRef.current,
-          );
-          const index = indexFromPoint(currentContent, positions, finishEvent.clientX, finishEvent.clientY);
-          currentTextarea.setSelectionRange(index, index);
-          syncOverlay();
-        });
-      };
-      window.addEventListener("pointermove", handleTouchMove);
-      window.addEventListener("pointerup", finishTouch);
-      window.addEventListener("pointercancel", finishTouch);
-      return;
-    }
-    if (!content) return;
     event.preventDefault();
+    event.stopPropagation();
+    const textarea = textareaRef.current;
+    if (!textarea) return;
     textarea.focus();
-    const { segments: layoutSegments, total } = collectMirrorSegments(content);
-    const positions = measureAllCaretPositions(content, layoutSegments, total, valueRef.current);
-    const index = indexFromPoint(content, positions, event.clientX, event.clientY);
-    if (event.shiftKey) {
-      const anchor = textarea.selectionStart ?? index;
-      textarea.setSelectionRange(
-        Math.min(anchor, index),
-        Math.max(anchor, index),
-        index >= anchor ? "forward" : "backward",
-      );
-      syncOverlay();
-      return;
-    }
-    textarea.setSelectionRange(index, index);
-    syncOverlay();
-    dragRef.current = { anchor: index, positions };
-    const pointerId = event.pointerId;
-    const handleMove = (moveEvent: PointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag || moveEvent.pointerId !== pointerId) return;
-      if (moveEvent.pointerType === "mouse" && !(moveEvent.buttons & 1)) return;
-      const currentContent = mirrorContentRef.current;
-      if (!currentContent) return;
-      const target = indexFromPoint(currentContent, drag.positions, moveEvent.clientX, moveEvent.clientY);
-      textarea.setSelectionRange(
-        Math.min(drag.anchor, target),
-        Math.max(drag.anchor, target),
-        target >= drag.anchor ? "forward" : "backward",
-      );
-      syncOverlay();
-    };
-    const finishDrag = (finishEvent: PointerEvent) => {
-      if (finishEvent.pointerId !== pointerId) return;
-      dragRef.current = null;
-      window.removeEventListener("pointermove", handleMove);
-      window.removeEventListener("pointerup", finishDrag);
-      window.removeEventListener("pointercancel", finishDrag);
-      syncOverlay();
-    };
-    window.addEventListener("pointermove", handleMove);
-    window.addEventListener("pointerup", finishDrag);
-    window.addEventListener("pointercancel", finishDrag);
+    const start = event.shiftKey ? textarea.selectionStart ?? segment.end : segment.end;
+    textarea.setSelectionRange(start, segment.end);
+    setTrigger(null);
+    window.requestAnimationFrame(() => syncOverlay());
   }
 
   function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
@@ -379,81 +303,17 @@ export function PromptTextarea({
         spellCheck={false}
         className="node-textarea prompt-token-textarea"
       />
-      {value || isFocused ? (
-        <div aria-hidden="true" className="prompt-token-mirror">
-          <div ref={mirrorContentRef} className="prompt-token-mirror-content">
-            {selectionBoxes.length > 0 ? (
-              <div className="prompt-selection-layer">
-                {selectionBoxes.map((box, index) => (
-                  <span
-                    key={`selection-${index}`}
-                    className="prompt-selection-rect"
-                    style={{
-                      left: box.left,
-                      top: box.top,
-                      width: box.width,
-                      height: box.height,
-                    }}
-                  />
-                ))}
-              </div>
-            ) : null}
-            {segments.map((segment, index) => {
-              if (segment.type === "text") {
-                return (
-                  <span key={`text-${index}`} data-prompt-seg="text">
-                    {segment.value}
-                  </span>
-                );
-              }
-              return (
-                <span
-                  key={`token-${index}`}
-                  data-prompt-seg={segment.tokenKind}
-                  data-prompt-start={segment.start}
-                  data-testid={`prompt-token-${nodeId}-${index}`}
-                  data-token-kind={segment.tokenKind}
-                  data-token-valid={segment.preview.valid ? "true" : "false"}
-                  className={cx(
-                    "prompt-token pointer-events-auto cursor-help",
-                    segment.preview.valid ? "prompt-token-valid" : "prompt-token-invalid",
-                  )}
-                  onMouseEnter={(event) => {
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    setHoveredToken({
-                      preview: segment.preview,
-                      rect: { left: rect.left, top: rect.top, bottom: rect.bottom, right: rect.right },
-                    });
-                  }}
-                  onMouseLeave={() => setHoveredToken(null)}
-                  onMouseDown={(event) => {
-                    if (event.button !== 0) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    const textarea = textareaRef.current;
-                    if (!textarea) return;
-                    textarea.focus();
-                    const start = event.shiftKey
-                      ? textarea.selectionStart ?? segment.end
-                      : segment.end;
-                    textarea.setSelectionRange(start, segment.end);
-                    setTrigger(null);
-                    window.requestAnimationFrame(() => syncOverlay());
-                  }}
-                >
-                  {segment.raw}
-                </span>
-              );
-            })}
-            {isFocused && caret ? (
-              <span
-                className="prompt-caret"
-                style={{ left: caret.left, top: caret.top, height: caret.height }}
-              />
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+      <PromptMirror
+        nodeId={nodeId}
+        visible={Boolean(value || isFocused)}
+        mirrorContentRef={mirrorContentRef}
+        segments={segments}
+        selectionBoxes={selectionBoxes}
+        isFocused={isFocused}
+        caret={caret}
+        onHoverToken={setHoveredToken}
+        onTokenMouseDown={handleTokenMouseDown}
+      />
       {open && (
         <PromptMentionMenu
           nodeId={nodeId}
