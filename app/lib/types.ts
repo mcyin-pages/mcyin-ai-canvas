@@ -3,7 +3,7 @@ import type { ImageRatio, ImageSize, VideoMode, VideoModeKey, VideoRatio, VideoS
 
 export type CanvasNodeKind = "note" | "text" | "image" | "video" | "group";
 export type JobStatus = "idle" | "running" | "success" | "error";
-export type VideoJobStatus = JobStatus | "queued" | "in_progress";
+export type VideoJobStatus = JobStatus | "queued" | "in_progress" | "completed";
 
 export type NoteNodeData = {
   title: string;
@@ -104,6 +104,14 @@ export type CanvasNodeData =
   | VideoNodeData
   | GroupNodeData;
 
+/** Patch accepted by updateNodeData; keeps node updates within known data shapes. */
+export type CanvasNodeDataPatch =
+  | Partial<NoteNodeData>
+  | Partial<TextNodeData>
+  | Partial<ImageNodeData>
+  | Partial<VideoNodeData>
+  | Partial<GroupNodeData>;
+
 export type CanvasNode = Node<CanvasNodeData, CanvasNodeKind>;
 
 export type CanvasEdgeData = {
@@ -125,6 +133,8 @@ export type ProjectSettings = {
 
 export type Project = {
   id: string;
+  /** Persisted schema version; see PROJECT_SCHEMA_VERSION and migrateProjectRecord. */
+  schemaVersion: number;
   name: string;
   createdAt: number;
   updatedAt: number;

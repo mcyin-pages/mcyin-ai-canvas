@@ -1,12 +1,13 @@
+import { memo } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { StickyNote } from "lucide-react";
 import type { CanvasNode, NoteNodeData } from "../../../lib/types";
-import { useCanvasActions } from "../CanvasActionsContext";
+import { useCanvasCommands } from "../CanvasActionsContext";
 import { NodeShell } from "./NodeShell";
 
-export function NoteNode({ id, data, selected }: NodeProps<CanvasNode>) {
+function NoteNodeImpl({ id, data, selected }: NodeProps<CanvasNode>) {
   const note = data as NoteNodeData;
-  const { updateNodeData } = useCanvasActions();
+  const { updateNodeData } = useCanvasCommands();
 
   return (
     <NodeShell
@@ -39,3 +40,5 @@ export function NoteNode({ id, data, selected }: NodeProps<CanvasNode>) {
     </NodeShell>
   );
 }
+
+export const NoteNode = memo(NoteNodeImpl);

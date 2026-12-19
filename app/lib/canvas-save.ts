@@ -1,6 +1,7 @@
 import type { CanvasEdge, CanvasNode, Project, ProjectSettings } from "./types";
 import type { Viewport } from "@xyflow/react";
 import { compactEdges, compactNode } from "./projects";
+import { PROJECT_SCHEMA_VERSION } from "./projects-schema";
 
 const nodeDataObjectIds = new WeakMap<object, number>();
 let nextNodeDataObjectId = 1;
@@ -65,6 +66,7 @@ export function createProjectSnapshot(input: {
 }): Project {
   return {
     id: input.projectId,
+    schemaVersion: PROJECT_SCHEMA_VERSION,
     name: input.name.trim() || "未命名画布",
     createdAt: input.base.createdAt,
     updatedAt: Date.now(),

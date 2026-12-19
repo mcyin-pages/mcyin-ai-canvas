@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { Group } from "lucide-react";
 import type { CanvasNode, GroupNodeData } from "../../../lib/types";
@@ -5,7 +6,7 @@ import { useCanvasGraph } from "../CanvasActionsContext";
 import { groupMembers } from "../../../lib/groups";
 import { NodeShell } from "./NodeShell";
 
-export function GroupNode({ id, data, selected }: NodeProps<CanvasNode>) {
+function GroupNodeImpl({ id, data, selected }: NodeProps<CanvasNode>) {
   const group = data as GroupNodeData;
   const { nodes } = useCanvasGraph();
   const count = groupMembers(id, nodes).length;
@@ -29,3 +30,5 @@ export function GroupNode({ id, data, selected }: NodeProps<CanvasNode>) {
     </NodeShell>
   );
 }
+
+export const GroupNode = memo(GroupNodeImpl);

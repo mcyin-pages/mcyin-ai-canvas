@@ -11,7 +11,7 @@ import { LogoMark } from "../components/Logo";
 import { useProjects } from "../context/ProjectsContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../lib/agnes";
-import { normalizeProject } from "../lib/projects";
+import { parseProjectImport } from "../lib/projects-schema";
 import { uid } from "../lib/utils";
 import type { Project, ProjectMeta } from "../lib/types";
 import type { Route } from "./+types/projects";
@@ -111,16 +111,7 @@ export default function ProjectsPage() {
       if (file.size > 60 * 1024 * 1024) {
         throw new Error("文件超过 60 MB，画布文件过大。");
       }
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(await file.text());
-      } catch {
-        throw new Error("文件不是有效的 JSON，无法导入。");
-      }
-      const normalized = normalizeProject(parsed);
-      if (!normalized || !Array.isArray((parsed as Partial<Project>).nodes)) {
-        throw new Error("文件结构不符合小殷AI画布的导出格式（缺少 nodes / edges）。");
-      }
+      const normalized = parseProjectImport(await file.text());
       const now = Date.now();
       const baseName = normalized.name.replace(/ · 导入$/, "");
       const imported: Project = {

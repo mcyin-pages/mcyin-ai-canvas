@@ -27,10 +27,13 @@ type CreateProjectOptions = {
   id?: string;
 };
 
-type ProjectsContextValue = {
+type ProjectsDataValue = {
   ready: boolean;
   metas: ProjectMeta[];
   refresh: () => Promise<void>;
+};
+
+type ProjectsActionsValue = {
   createProject: (options?: CreateProjectOptions) => Promise<Project>;
   createSampleProject: () => Promise<Project>;
   getProject: (id: string) => Promise<Project | null>;
@@ -40,7 +43,10 @@ type ProjectsContextValue = {
   clearAll: () => Promise<void>;
 };
 
-const ProjectsContext = createContext<ProjectsContextValue | null>(null);
+type ProjectsContextValue = ProjectsDataValue & ProjectsActionsValue;
+
+const ProjectsDataContext = createContext<ProjectsDataValue | null>(null);
+const ProjectsActionsContext = createContext<ProjectsActionsValue | null>(null);
 
 function sortMetas(metas: ProjectMeta[]): ProjectMeta[] {
   return [...metas].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -121,11 +127,13 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     setMetas([]);
   }, []);
 
-  const value = useMemo<ProjectsContextValue>(
+  const dataValue = useMemo<ProjectsDataValue>(
+    () => ({ ready, metas, refresh }),
+    [ready, metas, refresh],
+  );
+
+  const actionsValue = useMemo<ProjectsActionsValue>(
     () => ({
-      ready,
-      metas,
-      refresh,
       createProject,
       createSampleProject,
       getProject,
@@ -135,9 +143,6 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       clearAll,
     }),
     [
-      ready,
-      metas,
-      refresh,
       createProject,
       createSampleProject,
       getProject,
@@ -148,11 +153,30 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <ProjectsContext.Provider value={value}>{children}</ProjectsContext.Provider>;
+  return (
+    <ProjectsActionsContext.Provider value={actionsValue}>
+      <ProjectsDataContext.Provider value={dataValue}>{children}</ProjectsDataContext.Provider>
+    </ProjectsActionsContext.Provider>
+  );
 }
 
-export function useProjects(): ProjectsContextValue {
-  const context = useContext(ProjectsContext);
-  if (!context) throw new Error("useProjects must be used inside ProjectsProvider");
+/** Project list metadata; re-renders whenever the list changes (autosave updates it). */
+export function useProjectsData(): ProjectsDataValue {
+  const context = useContext(ProjectsDataContext);
+  if (!context) throw new Error("useProjectsData must be used inside ProjectsProvider");
   return context;
+}
+
+/** Stable project operations; does not re-render on metas changes. */
+export function useProjectsActions(): ProjectsActionsValue {
+  const context = useContext(ProjectsActionsContext);
+  if (!context) throw new Error("useProjectsActions must be used inside ProjectsProvider");
+  return context;
+}
+
+/** Combined convenience hook for pages that need both the list and its actions. */
+export function useProjects(): ProjectsContextValue {
+  const data = useProjectsData();
+  const actions = useProjectsActions();
+  return useMemo(() => ({ ...data, ...actions }), [data, actions]);
 }

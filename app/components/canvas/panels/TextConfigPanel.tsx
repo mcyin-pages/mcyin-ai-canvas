@@ -5,14 +5,14 @@ import { MAX_TEXT_OUTPUT_TOKENS, MODELS } from "../../../lib/constants";
 import { getIncomingInfo, getIncomingSources, getUpstreamMentionIds } from "../../../lib/graph";
 import { resolvePromptMentions, type MentionCandidate } from "../../../lib/mentions";
 import { cx, formatElapsed, truncate } from "../../../lib/utils";
-import { useCanvasActions, useCanvasGraph } from "../CanvasActionsContext";
+import { useCanvasCommands, useCanvasGraph } from "../CanvasActionsContext";
 import { PromptTextarea } from "../PromptTextarea";
 import { CountBadge, NodeError } from "../nodes/NodeShell";
 import { RequestPreviewButton } from "./RequestPreviewModal";
 import { UpstreamList } from "./UpstreamList";
 
 export function TextConfigPanel({ id, data }: { id: string; data: TextNodeData }) {
-  const { updateNodeData, runTextNode, cancelNodeRun, openRequestPreview } = useCanvasActions();
+  const { updateNodeData, runTextNode, cancelNodeRun, openRequestPreview } = useCanvasCommands();
   const { nodes, edges } = useCanvasGraph();
   const sources = useMemo(() => getIncomingSources(nodes, edges, id), [nodes, edges, id]);
   const upstreamMentionIds = useMemo(

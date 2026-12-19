@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { Check, Copy, LoaderCircle, Type, X } from "lucide-react";
 import type { CanvasNode, TextNodeData, TextResultSlot } from "../../../lib/types";
 import { MODELS } from "../../../lib/constants";
 import { copyText, cx } from "../../../lib/utils";
 import { useToast } from "../../../context/ToastContext";
-import { useCanvasActions } from "../CanvasActionsContext";
+import { useCanvasCommands } from "../CanvasActionsContext";
 import { TextConfigPanel } from "../panels/TextConfigPanel";
 import { NodeError, NodeShell } from "./NodeShell";
 
@@ -23,9 +23,9 @@ function normalizeSlots(id: string, data: TextNodeData): TextResultSlot[] {
   ];
 }
 
-export function TextNode({ id, data, selected }: NodeProps<CanvasNode>) {
+function TextNodeImpl({ id, data, selected }: NodeProps<CanvasNode>) {
   const text = data as TextNodeData;
-  const { updateNodeData, runTextNode, getIncomingInfo } = useCanvasActions();
+  const { updateNodeData, runTextNode, getIncomingInfo } = useCanvasCommands();
   const { toast } = useToast();
   const incoming = getIncomingInfo(id);
   const running = text.status === "running";
@@ -219,3 +219,5 @@ export function TextNode({ id, data, selected }: NodeProps<CanvasNode>) {
     </NodeShell>
   );
 }
+
+export const TextNode = memo(TextNodeImpl);

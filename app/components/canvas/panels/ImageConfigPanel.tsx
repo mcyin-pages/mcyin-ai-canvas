@@ -17,7 +17,7 @@ import {
 import { copyText, cx, formatElapsed, truncate } from "../../../lib/utils";
 import { useToast } from "../../../context/ToastContext";
 import { RatioPicker, SegmentedChoice } from "./ChoiceControls";
-import { useCanvasActions, useCanvasGraph } from "../CanvasActionsContext";
+import { useCanvasCommands, useCanvasGraph } from "../CanvasActionsContext";
 import { PromptTextarea } from "../PromptTextarea";
 import { CountBadge, NodeError } from "../nodes/NodeShell";
 import { RequestPreviewButton } from "./RequestPreviewModal";
@@ -30,7 +30,7 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
     cancelNodeRun,
     uploadIntoImageNode,
     openRequestPreview,
-  } = useCanvasActions();
+  } = useCanvasCommands();
   const { nodes, edges } = useCanvasGraph();
   const sources = useMemo(() => getIncomingSources(nodes, edges, id), [nodes, edges, id]);
   const { toast } = useToast();

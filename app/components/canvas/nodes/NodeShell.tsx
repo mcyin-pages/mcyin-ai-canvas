@@ -5,7 +5,7 @@ import { Handle, NodeResizer, Position, useViewport } from "@xyflow/react";
 import type { CanvasNodeKind } from "../../../lib/types";
 import { useIsNarrow } from "../../../lib/useIsNarrow";
 import { cx } from "../../../lib/utils";
-import { useCanvasActions } from "../CanvasActionsContext";
+import { useCanvasCommands, useCanvasPanelNodeId } from "../CanvasActionsContext";
 
 interface NodeShellProps {
   id: string;
@@ -51,11 +51,11 @@ export function NodeShell({
     renameNode,
     beginHistoryGesture,
     endHistoryGesture,
-    panelNodeId,
     clearSelection,
     duplicateNode,
     deleteNode,
-  } = useCanvasActions();
+  } = useCanvasCommands();
+  const panelNodeId = useCanvasPanelNodeId();
   const { zoom } = useViewport();
   const isNarrow = useIsNarrow();
   const isGroup = kind === "group";

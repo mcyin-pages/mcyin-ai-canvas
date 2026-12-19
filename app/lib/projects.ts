@@ -13,6 +13,9 @@ import type {
   VideoNodeData,
 } from "./types";
 import { uid } from "./utils";
+import { PROJECT_SCHEMA_VERSION } from "./projects-schema";
+
+export { normalizeProject } from "./projects-schema";
 
 export const NODE_DEFAULT_WIDTH = {
   note: 320,
@@ -175,6 +178,7 @@ export function createProjectRecord(options: {
 
   return {
     id,
+    schemaVersion: PROJECT_SCHEMA_VERSION,
     name: options.name ?? "未命名画布",
     createdAt: now,
     updatedAt: now,
@@ -270,6 +274,7 @@ export function createSampleProjectRecord(options: {
 
   return {
     id,
+    schemaVersion: PROJECT_SCHEMA_VERSION,
     name: options.name ?? "示例流程 · 琥珀雨夜",
     createdAt: now,
     updatedAt: now,
@@ -292,6 +297,7 @@ export function duplicateProjectRecord(project: Project, now = Date.now()): Proj
   return {
     ...copy,
     id: uid("canvas"),
+    schemaVersion: PROJECT_SCHEMA_VERSION,
     name: `${project.name.replace(/ 副本( \d+)?$/, "")} 副本`,
     createdAt: now,
     updatedAt: now,
@@ -353,57 +359,6 @@ export function projectToMeta(project: Project): ProjectMeta {
     thumbnail,
     template: project.template,
     summary: parts.length ? parts.join(" · ") : "空白画布",
-  };
-}
-
-function normalizeSettings(raw: unknown): ProjectSettings | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const record = raw as Partial<ProjectSettings>;
-  const settings: ProjectSettings = {};
-  if (record.backgroundMode === "dots" || record.backgroundMode === "lines" || record.backgroundMode === "blank") {
-    settings.backgroundMode = record.backgroundMode;
-  }
-  if (typeof record.showImageInfo === "boolean") settings.showImageInfo = record.showImageInfo;
-  if (record.theme === "dark" || record.theme === "light") settings.theme = record.theme;
-  return Object.keys(settings).length ? settings : undefined;
-}
-
-/** Legacy "reference" video mode is merged into the automatic "text" mode. */
-function normalizeNodeRecord(node: CanvasNode): CanvasNode {
-  if (node.type !== "video") return node;
-  const data = node.data as Record<string, unknown>;
-  if (data.mode === "text" || data.mode === "keyframe") return node;
-  return { ...node, data: { ...data, mode: "text" } as CanvasNode["data"] };
-}
-
-/** Defensive normalization for records loaded from browser storage. */
-export function normalizeProject(raw: unknown): Project | null {
-  if (!raw || typeof raw !== "object") return null;
-  const record = raw as Partial<Project>;
-  if (typeof record.id !== "string" || !record.id) return null;
-  const nodes = Array.isArray(record.nodes)
-    ? record.nodes
-        .filter((node): node is CanvasNode => Boolean(node && typeof node.id === "string" && node.position))
-        .map(normalizeNodeRecord)
-    : [];
-  const edges = Array.isArray(record.edges)
-    ? record.edges.filter(
-        (edge): edge is CanvasEdge =>
-          Boolean(edge && typeof edge.id === "string" && typeof edge.source === "string" && typeof edge.target === "string"),
-      )
-    : [];
-  const now = Date.now();
-  return {
-    id: record.id,
-    name: typeof record.name === "string" && record.name.trim() ? record.name : "未命名画布",
-    createdAt: typeof record.createdAt === "number" ? record.createdAt : now,
-    updatedAt: typeof record.updatedAt === "number" ? record.updatedAt : now,
-    nodes,
-    edges,
-    viewport: record.viewport,
-    template: record.template,
-    forkedFrom: record.forkedFrom,
-    settings: normalizeSettings(record.settings),
   };
 }
 

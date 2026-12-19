@@ -27,25 +27,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Link, useNavigate } from "react-router";
-import {
-  Copy,
-  Download,
-  Eraser,
-  Group,
-  Image as ImageIcon,
-  LayoutGrid,
-  LocateFixed,
-  Maximize2,
-  Package,
-  Plus,
-  Sparkles,
-  StickyNote,
-  Trash2,
-  Type,
-  Ungroup,
-  Upload,
-  Video,
-} from "lucide-react";
+import { Plus, Sparkles, Type } from "lucide-react";
 
 import { LogoMark } from "../Logo";
 import { Button } from "../ui/Button";
@@ -53,10 +35,13 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Lightbox } from "./modals/Lightbox";
 import { HelpModal } from "./modals/HelpModal";
 import {
-  CanvasActionsContext,
+  CanvasCommandsContext,
   CanvasGraphContext,
-  type CanvasActionsValue,
+  CanvasPanelContext,
+  CanvasSettingsContext,
+  type CanvasCommandsValue,
   type CreatableNodeKind,
+  type UpdateNodeData,
 } from "./CanvasActionsContext";
 import { NoteNode } from "./nodes/NoteNode";
 import { TextNode } from "./nodes/TextNode";
@@ -64,7 +49,7 @@ import { ImageNode } from "./nodes/ImageNode";
 import { VideoNode } from "./nodes/VideoNode";
 import { GroupNode } from "./nodes/GroupNode";
 import { DisconnectableEdge } from "./edges/DisconnectableEdge";
-import { CanvasMenu } from "./menus/CanvasMenu";
+import { CanvasContextMenus, type ContextMenuState, type CreateMenuState } from "./CanvasContextMenus";
 import { NodeHoverToolbar } from "./NodeHoverToolbar";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { SidePanel } from "./SidePanel";
@@ -72,9 +57,12 @@ import { NodeInfoModal } from "./panels/NodeInfoModal";
 import { RequestPreviewModal } from "./panels/RequestPreviewModal";
 import { CanvasAppearancePanel } from "./panels/CanvasAppearancePanel";
 import { useCanvasGeneration } from "./hooks/useCanvasGeneration";
+import { useCanvasPersistence } from "./hooks/useCanvasPersistence";
+import { useCanvasPlacement } from "./hooks/useCanvasPlacement";
+import { useCanvasKeyboard } from "./hooks/useCanvasKeyboard";
 
 import { useApiKey } from "../../context/ApiKeyContext";
-import { useProjects } from "../../context/ProjectsContext";
+import { useProjectsActions } from "../../context/ProjectsContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useToast } from "../../context/ToastContext";
 import type {
@@ -82,6 +70,7 @@ import type {
   CanvasEdge,
   CanvasNode,
   CanvasNodeData,
+  CanvasNodeDataPatch,
   CanvasNodeKind,
   ImageNodeData,
   LightboxPayload,
@@ -91,17 +80,12 @@ import type {
 } from "../../lib/types";
 import { getErrorMessage } from "../../lib/agnes";
 import {
-  NODE_ESTIMATES,
   createImageNode,
   createNoteNode,
   createTextNode,
-  createVideoNode,
   defaultImageData,
   defaultTextData,
-  defaultVideoData,
   makeEdge,
-  resetInterruptedTasks,
-  DEFAULT_SETTINGS,
 } from "../../lib/projects";
 import {
   getIncomingInfo as computeIncomingInfo,
@@ -128,17 +112,18 @@ import {
 import { useCanvasHistory, type GraphSnapshot } from "../../lib/history";
 import { tidyCanvasLayout } from "../../lib/layout";
 import { useIsNarrow } from "../../lib/useIsNarrow";
-import { isEditableTarget } from "../../lib/shortcuts";
 import { downloadProjectJson, putAsset } from "../../lib/storage";
-import { autoSaveSignature, createProjectSnapshot } from "../../lib/canvas-save";
-import { resolveVisibleViewport } from "../../lib/canvas-viewport";
+import {
+  applyNodeChangesWithGroups,
+  canvasGraphViewSignature,
+  createCanvasNodeByKind,
+} from "../../lib/canvas-commands";
 import {
   CanvasMainToolbar,
   CanvasMultiSelectBar,
   CanvasTopBar,
   CanvasToolPalette,
   CanvasViewControls,
-  type CanvasSaveState,
 } from "./CanvasChrome";
 import {
   downloadUrl,
@@ -161,22 +146,6 @@ const edgeTypes = {
   disconnectable: DisconnectableEdge,
 };
 
-type SaveState = CanvasSaveState;
-
-type ContextMenuState =
-  | { type: "pane"; x: number; y: number; flow: XYPosition }
-  | { type: "node"; x: number; y: number; nodeId: string }
-  | { type: "edge"; x: number; y: number; edgeId: string }
-  | { type: "selection"; x: number; y: number; count: number };
-
-type CreateMenuState = {
-  x: number;
-  y: number;
-  flow: XYPosition;
-  sourceNodeId?: string;
-  targetNodeId?: string;
-};
-
 export function CanvasEditor({ projectId }: { projectId: string }) {
   return (
     <ReactFlowProvider key={projectId}>
@@ -187,23 +156,15 @@ export function CanvasEditor({ projectId }: { projectId: string }) {
 
 function CanvasEditorInner({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
-  const { getProject, saveProject, createProject } = useProjects();
+  const { getProject, saveProject, createProject } = useProjectsActions();
   const { apiKey, hasKey, ensureApiKey, openKeyDialog } = useApiKey();
   const { toast } = useToast();
   const { theme, setTheme } = useTheme();
   const reactFlow = useReactFlow<CanvasNode, CanvasEdge>();
   const viewportLive = useViewport();
 
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "error">("loading");
   const [nodes, setNodes] = useState<CanvasNode[]>([]);
   const [edges, setEdges] = useState<CanvasEdge[]>([]);
-  const [name, setName] = useState("");
-  const [viewport, setViewport] = useState<Project["viewport"]>(undefined);
-  const [initialViewport, setInitialViewport] = useState<Project["viewport"]>(undefined);
-  const [shouldFitView, setShouldFitView] = useState(false);
-  const [settings, setSettings] = useState<Required<ProjectSettings>>(DEFAULT_SETTINGS);
-  const [saveState, setSaveState] = useState<SaveState>("saved");
-  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [showMiniMap, setShowMiniMap] = useState(true);
@@ -234,19 +195,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
-  const nameRef = useRef(name);
-  const viewportRef = useRef(viewport);
-  const settingsRef = useRef(settings);
-  const baseRef = useRef<Pick<Project, "createdAt" | "template" | "forkedFrom">>({
-    createdAt: Date.now(),
-  });
-  const loadedRef = useRef(false);
-  const skipNextDirtyRef = useRef(false);
-  const lastAutoSaveSignatureRef = useRef<string>("");
-  const needsViewportCheckRef = useRef(false);
-  const saveTimerRef = useRef<number | null>(null);
-  const savingRef = useRef(false);
-  const pendingSaveRef = useRef(false);
   const clipboardRef = useRef<CanvasClipboardFragment | null>(null);
   const dragIdsRef = useRef<Set<string>>(new Set());
   const hoverTimerRef = useRef<number | null>(null);
@@ -261,14 +209,11 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
 
   nodesRef.current = nodes;
   edgesRef.current = edges;
-  nameRef.current = name;
-  viewportRef.current = viewport;
-  settingsRef.current = settings;
 
-  const updateNodeData = useCallback(
+  const updateNodeData: UpdateNodeData = useCallback(
     (
       id: string,
-      patch: Record<string, unknown> | ((data: CanvasNodeData) => CanvasNodeData),
+      patch: CanvasNodeDataPatch | ((data: CanvasNodeData) => CanvasNodeData),
     ) => {
       setNodes((current) =>
         current.map((node) => {
@@ -315,6 +260,39 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     [abortNode],
   );
 
+  const historyResetRef = useRef<(nextNodes: CanvasNode[], nextEdges: CanvasEdge[]) => void>(() => {});
+  const resetHistoryBridge = useCallback((nextNodes: CanvasNode[], nextEdges: CanvasEdge[]) => {
+    historyResetRef.current(nextNodes, nextEdges);
+  }, []);
+
+  const {
+    loadState,
+    name,
+    setName,
+    viewport,
+    setViewport,
+    initialViewport,
+    shouldFitView,
+    settings,
+    setSettings,
+    saveState,
+    lastSavedAt,
+    buildSnapshot,
+    needsViewportCheckRef,
+  } = useCanvasPersistence({
+    projectId,
+    nodes,
+    edges,
+    nodesRef,
+    edgesRef,
+    setNodes,
+    setEdges,
+    getProject,
+    saveProject,
+    resetHistory: resetHistoryBridge,
+    abortAll,
+  });
+
   const { canUndo, canRedo, undo, redo, resetHistory, beginGesture, endGesture } =
     useCanvasHistory({
       nodes,
@@ -322,6 +300,15 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       ready: loadState === "ready",
       applySnapshot,
     });
+  historyResetRef.current = resetHistory;
+
+  const { getCanvasCenter, findPositionForNewNode, handleFlowInit } = useCanvasPlacement({
+    reactFlow,
+    wrapperRef,
+    nodesRef,
+    needsViewportCheckRef,
+    fitPadding,
+  });
 
   const selectedNodes = useMemo(() => nodes.filter((node) => node.selected), [nodes]);
   const selectedIds = useMemo(() => new Set(selectedNodes.map((node) => node.id)), [selectedNodes]);
@@ -339,198 +326,9 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     [],
   );
 
-  /* ------------------------------ Load project ----------------------------- */
-  useEffect(() => {
-    let cancelled = false;
-    loadedRef.current = false;
-    setLoadState("loading");
-    getProject(projectId)
-      .then((project) => {
-        if (cancelled) return;
-        if (!project) {
-          setLoadState("missing");
-          return;
-        }
-        baseRef.current = {
-          createdAt: project.createdAt,
-          template: project.template,
-          forkedFrom: project.forkedFrom,
-        };
-        const restoredNodes = resetInterruptedTasks(project.nodes);
-        skipNextDirtyRef.current = true;
-        setNodes(restoredNodes);
-        setEdges(project.edges);
-        setName(project.name);
-        setViewport(project.viewport);
-        setInitialViewport(project.viewport);
-        setShouldFitView(!project.viewport);
-        needsViewportCheckRef.current = Boolean(project.viewport);
-        setSettings({ ...DEFAULT_SETTINGS, ...(project.settings ?? {}) });
-        setLastSavedAt(project.updatedAt);
-        setSaveState("saved");
-        loadedRef.current = true;
-        resetHistory(restoredNodes, project.edges);
-        setLoadState("ready");
-      })
-      .catch(() => {
-        if (!cancelled) setLoadState("error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, getProject, resetHistory]);
-
-  useEffect(() => {
-    if (loadState === "ready") {
-      document.title = `${name.trim() || "未命名画布"} · 小殷AI画布`;
-    }
-    return () => {
-      document.title = "小殷AI画布 · mcyin-ai-canvas";
-    };
-  }, [name, loadState]);
-
-  /**
-   * A saved viewport belongs to the screen that produced it (e.g. the desktop sample
-   * framing, or a project last opened on a wider window). If no node would actually be
-   * on screen at that viewport, fit the flow instead of leaving the user on a blank canvas.
-   */
-  const handleFlowInit = useCallback(
-    (instance: ReactFlowInstance<CanvasNode, CanvasEdge>) => {
-      if (!needsViewportCheckRef.current) return;
-      needsViewportCheckRef.current = false;
-      const wrapper = wrapperRef.current;
-      if (!wrapper) return;
-      const nextViewport = resolveVisibleViewport(
-        nodesRef.current,
-        instance.getViewport(),
-        wrapper.clientWidth,
-        wrapper.clientHeight,
-        fitPadding,
-      );
-      if (!nextViewport) return;
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          void instance.setViewport(nextViewport, { duration: 0 });
-        });
-      });
-    },
-    [fitPadding],
-  );
-
-  /* ------------------------------ Persistence ------------------------------ */
-  const buildSnapshot = useCallback(
-    (): Project =>
-      createProjectSnapshot({
-        projectId,
-        name: nameRef.current,
-        base: baseRef.current,
-        nodes: nodesRef.current,
-        edges: edgesRef.current,
-        viewport: viewportRef.current,
-        settings: settingsRef.current,
-      }),
-    [projectId],
-  );
-
-  const flushSaveRef = useRef<() => Promise<void>>(async () => {});
-
-  const flushSave = useCallback(async () => {
-    if (!loadedRef.current) return;
-    if (savingRef.current) {
-      pendingSaveRef.current = true;
-      return;
-    }
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    savingRef.current = true;
-    pendingSaveRef.current = false;
-    setSaveState("saving");
-    const snapshot = buildSnapshot();
-    try {
-      await saveProject(snapshot);
-      if (loadedRef.current) {
-        setLastSavedAt(snapshot.updatedAt);
-        setSaveState(pendingSaveRef.current ? "dirty" : "saved");
-      }
-    } catch (error) {
-      if (loadedRef.current) {
-        setSaveState("error");
-        toast(`保存失败：${getErrorMessage(error)}`, "error");
-      }
-    } finally {
-      savingRef.current = false;
-      if (pendingSaveRef.current && loadedRef.current) {
-        pendingSaveRef.current = false;
-        window.setTimeout(() => void flushSaveRef.current(), 60);
-      }
-    }
-  }, [buildSnapshot, saveProject, toast]);
-
-  flushSaveRef.current = flushSave;
-
-  const scheduleSave = useCallback(() => {
-    if (!loadedRef.current) return;
-    setSaveState("dirty");
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => {
-      saveTimerRef.current = null;
-      void flushSaveRef.current();
-    }, 650);
-  }, []);
-
-  useEffect(() => {
-    if (loadState !== "ready" || !loadedRef.current) return;
-    const signature = autoSaveSignature(nodes, edges, name, viewport, settings);
-    if (skipNextDirtyRef.current) {
-      skipNextDirtyRef.current = false;
-      lastAutoSaveSignatureRef.current = signature;
-      return;
-    }
-    if (signature === lastAutoSaveSignatureRef.current) return;
-    lastAutoSaveSignatureRef.current = signature;
-    scheduleSave();
-  }, [nodes, edges, name, viewport, settings, loadState, scheduleSave]);
-
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      abortAll();
-      if (loadedRef.current) {
-        loadedRef.current = false;
-        const snapshot = buildSnapshot();
-        void saveProject(snapshot).catch(() => undefined);
-      }
-    };
-  }, [abortAll, buildSnapshot, saveProject]);
-
   /* ----------------------------- Node/edge changes ------------------------- */
   const onNodesChange: OnNodesChange<CanvasNode> = useCallback((changes) => {
-    setNodes((current) => {
-      let next = changes.applyTo(current);
-      const movedIds = new Set<string>();
-      for (const change of changes) {
-        if (change.type === "position" && change.position) movedIds.add(change.id);
-      }
-      for (const change of changes) {
-        if (change.type !== "position" || !change.position) continue;
-        const original = current.find((node) => node.id === change.id);
-        if (!original || original.type !== "group") continue;
-        const dx = change.position.x - original.position.x;
-        const dy = change.position.y - original.position.y;
-        if (!dx && !dy) continue;
-        next = next.map((node) => {
-          if (node.id === change.id || movedIds.has(node.id)) return node;
-          if (getGroupId(node) !== change.id) return node;
-          return { ...node, position: { x: node.position.x + dx, y: node.position.y + dy } };
-        });
-      }
-      return next;
-    });
+    setNodes((current) => applyNodeChangesWithGroups(current, changes));
   }, []);
 
   const onEdgesChange: OnEdgesChange<CanvasEdge> = useCallback((changes) => {
@@ -775,111 +573,11 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   }, [deleteNodes]);
 
   /* ------------------------------ Node creation ---------------------------- */
-  const getCanvasCenter = useCallback((): XYPosition => {
-    const rect = wrapperRef.current?.getBoundingClientRect();
-    const centerX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
-    const centerY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
-    return reactFlow.screenToFlowPosition({ x: centerX, y: centerY });
-  }, [reactFlow]);
-
-  const findPositionForNewNode = useCallback(
-    (kind: CanvasNodeKind, preferred?: XYPosition): XYPosition => {
-      const size = NODE_ESTIMATES[kind];
-      if (preferred) return preferred;
-
-      const rect = wrapperRef.current?.getBoundingClientRect();
-      const centerX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
-      const centerY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
-      const center = reactFlow.screenToFlowPosition({ x: centerX, y: centerY });
-      const start = { x: center.x - size.w / 2, y: center.y - size.h / 2 };
-
-      const gap = 40;
-      const existing = nodesRef.current.map((node) => ({
-        x: node.position.x,
-        y: node.position.y,
-        w: nodeWidth(node),
-        h: nodeHeight(node),
-      }));
-      const overlaps = (x: number, y: number) =>
-        existing.some(
-          (box) =>
-            !(
-              x + size.w + gap <= box.x ||
-              x >= box.x + box.w + gap ||
-              y + size.h + gap <= box.y ||
-              y >= box.y + box.h + gap
-            ),
-        );
-
-      const stepX = size.w + 56;
-      const stepY = size.h + 56;
-      const offsets: Array<[number, number]> = [
-        [0, 0],
-        [stepX, 0],
-        [-stepX, 0],
-        [0, stepY],
-        [0, -stepY],
-        [stepX, stepY],
-        [-stepX, stepY],
-        [stepX, -stepY],
-        [-stepX, -stepY],
-        [stepX * 2, 0],
-        [-stepX * 2, 0],
-        [0, stepY * 2],
-        [0, -stepY * 2],
-      ];
-
-      let position = start;
-      for (const [dx, dy] of offsets) {
-        const candidate = { x: start.x + dx, y: start.y + dy };
-        if (!overlaps(candidate.x, candidate.y)) {
-          position = candidate;
-          break;
-        }
-      }
-
-      if (rect && nodesRef.current.length > 0) {
-        const vp = reactFlow.getViewport();
-        const left = -vp.x / vp.zoom;
-        const top = -vp.y / vp.zoom;
-        const right = (rect.width - vp.x) / vp.zoom;
-        const bottom = (rect.height - vp.y) / vp.zoom;
-        const padLeft = 78 / vp.zoom;
-        const padTop = 76 / vp.zoom;
-        const padRight = 28 / vp.zoom;
-        const padBottom = 88 / vp.zoom;
-        const fullyVisible =
-          position.x >= left + padLeft &&
-          position.y >= top + padTop &&
-          position.x + size.w <= right - padRight &&
-          position.y + size.h <= bottom - padBottom;
-        if (!fullyVisible) {
-          const targetX = position.x + size.w / 2;
-          const targetY = position.y + size.h / 2;
-          window.setTimeout(() => {
-            void reactFlow.setCenter(targetX, targetY, { zoom: vp.zoom, duration: 260 });
-          }, 20);
-        }
-      }
-      return position;
-    },
-    [reactFlow],
-  );
-
-  const createNodeByKind = useCallback(
-    (kind: CreatableNodeKind, at: XYPosition): CanvasNode => {
-      if (kind === "text") return createTextNode(at, defaultTextData(""));
-      if (kind === "image") return createImageNode(at, defaultImageData("", { ratio: "16:9" }));
-      if (kind === "video") return createVideoNode(at, defaultVideoData());
-      return createNoteNode(at, { title: "灵感便签", content: "" });
-    },
-    [],
-  );
 
   const addNode = useCallback(
     (kind: CreatableNodeKind, position?: XYPosition): string | null => {
       const at = findPositionForNewNode(kind, position);
-      const node = createNodeByKind(kind, at);
+      const node = createCanvasNodeByKind(kind, at);
       setNodes((current) => [
         ...current.map((item) => ({ ...item, selected: false })),
         { ...node, selected: true },
@@ -893,7 +591,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       setCreateMenu(null);
       return node.id;
     },
-    [createNodeByKind, findPositionForNewNode],
+    [findPositionForNewNode],
   );
 
   const addUploadedImage = useCallback(
@@ -1451,7 +1149,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
         const target = nodesRef.current.find((node) => node.id === targetId);
         if (!target || kind === "video") return;
         const at = findPositionForNewNode(kind, createMenu.flow);
-        const node = createNodeByKind(kind, at);
+        const node = createCanvasNodeByKind(kind, at);
         const connection: Connection = {
           source: node.id,
           target: target.id,
@@ -1479,7 +1177,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       const source = nodesRef.current.find((node) => node.id === sourceNodeId);
       if (!source || kind === "note") return;
       const at = findPositionForNewNode(kind, createMenu.flow);
-      const node = createNodeByKind(kind, at);
+      const node = createCanvasNodeByKind(kind, at);
       const connection: Connection = {
         source: source.id,
         target: node.id,
@@ -1501,104 +1199,23 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       }
       setCreateMenu(null);
     },
-    [createMenu, createNodeByKind, findPositionForNewNode, toast],
+    [createMenu, findPositionForNewNode, toast],
   );
 
   /* -------------------------------- Keyboard ------------------------------- */
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (document.querySelector("[role='dialog']")) return;
-      if (document.querySelector("[role='menu']")) return;
-      const target = event.target instanceof Element ? event.target : null;
-      if (event.key === "Control") {
-        if (!isEditableTarget(event.target)) setCtrlHeld(true);
-        return;
-      }
-      if (event.code === "Space") {
-        if (target?.closest("button, input, textarea, select, a, [contenteditable='true']")) return;
-        if (isEditableTarget(event.target)) return;
-        event.preventDefault();
-        setSpaceHeld(true);
-        return;
-      }
-      if (isEditableTarget(event.target)) return;
-      if (target?.closest("[role='menu']")) return;
-
-      const key = event.key.toLowerCase();
-      const mod = event.metaKey || event.ctrlKey;
-
-      if (mod && !event.altKey && key === "z") {
-        event.preventDefault();
-        if (event.shiftKey) redo();
-        else undo();
-        return;
-      }
-      if (mod && !event.altKey && key === "y") {
-        event.preventDefault();
-        redo();
-        return;
-      }
-      if (mod && !event.altKey && key === "a") {
-        event.preventDefault();
-        selectAll();
-        return;
-      }
-      if (mod && !event.altKey && key === "g") {
-        event.preventDefault();
-        if (event.shiftKey) ungroupSelection();
-        else groupSelection();
-        return;
-      }
-      if (mod && !event.altKey && key === "c") {
-        if (window.getSelection()?.toString()) return;
-        event.preventDefault();
-        void copySelection();
-        return;
-      }
-      if (mod && !event.altKey && key === "v") {
-        event.preventDefault();
-        void pasteClipboard();
-        return;
-      }
-      if (event.key === "Delete" || event.key === "Backspace") {
-        event.preventDefault();
-        deleteSelection();
-        return;
-      }
-      if (event.key === "Escape") {
-        clearSelection();
-      }
-    };
-
-    const handleKeyUp = (event: KeyboardEvent) => {
-      if (event.key === "Control") setCtrlHeld(false);
-      if (event.code === "Space") setSpaceHeld(false);
-    };
-
-    const handleBlur = () => {
-      setSpaceHeld(false);
-      setCtrlHeld(false);
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("blur", handleBlur);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [
-    clearSelection,
-    copySelection,
-    deleteSelection,
-    groupSelection,
-    pasteClipboard,
+  useCanvasKeyboard({
+    setSpaceHeld,
+    setCtrlHeld,
+    undo,
     redo,
     selectAll,
-    undo,
+    groupSelection,
     ungroupSelection,
-  ]);
+    copySelection,
+    pasteClipboard,
+    deleteSelection,
+    clearSelection,
+  });
 
   // Close the appearance popover when clicking outside of it.
   useEffect(() => {
@@ -1630,12 +1247,20 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   }, [infoNodeId, previewNodeId, nodes]);
 
   /* ------------------------------- Context data ---------------------------- */
-  const graphValue = useMemo(() => ({ nodes, edges }), [nodes, edges]);
+  const openNodeInfo = useCallback((id: string) => setInfoNodeId(id), []);
 
-  const actionsValue = useMemo<CanvasActionsValue>(
+  // Consumers (prompt token validation, panel upstream lists, group counts) only
+  // care about graph data/topology, never selection or drag positions. Keeping
+  // this snapshot stable avoids invalidating them on every pointer move.
+  const graphSignature = canvasGraphViewSignature(nodes, edges);
+  const graphValue = useMemo(
+    () => ({ nodes, edges }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed by content signature
+    [graphSignature],
+  );
+
+  const commandsValue = useMemo<CanvasCommandsValue>(
     () => ({
-      settings,
-      panelNodeId,
       updateNodeData,
       deleteNode,
       deleteNodes,
@@ -1654,7 +1279,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       getIncomingInfo: getIncoming,
       renameNode,
       focusNode,
-      openNodeInfo: (id: string) => setInfoNodeId(id),
+      openNodeInfo,
       openRequestPreview,
       beginHistoryGesture: beginGesture,
       endHistoryGesture: endGesture,
@@ -1662,8 +1287,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       moveIncomingEdge,
     }),
     [
-      settings,
-      panelNodeId,
       updateNodeData,
       deleteNode,
       deleteNodes,
@@ -1682,6 +1305,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       getIncoming,
       renameNode,
       focusNode,
+      openNodeInfo,
       openRequestPreview,
       beginGesture,
       endGesture,
@@ -1820,14 +1444,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
         })()
       : null;
 
-  const menuNode =
-    contextMenu?.type === "node"
-      ? nodes.find((node) => node.id === contextMenu.nodeId) ?? null
-      : null;
-  const menuEdge =
-    contextMenu?.type === "edge"
-      ? edges.find((edge) => edge.id === contextMenu.edgeId) ?? null
-      : null;
   const infoNode = infoNodeId ? nodes.find((node) => node.id === infoNodeId) ?? null : null;
 
   const canGroup = canGroupSelectedNodes(selectedIds, nodes);
@@ -1842,8 +1458,10 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     theme === "light" ? "rgba(180,140,70,0.18)" : "rgba(250,213,81,0.10)";
 
   return (
-    <CanvasActionsContext.Provider value={actionsValue}>
-      <CanvasGraphContext.Provider value={graphValue}>
+    <CanvasCommandsContext.Provider value={commandsValue}>
+      <CanvasSettingsContext.Provider value={settings}>
+        <CanvasPanelContext.Provider value={panelNodeId}>
+          <CanvasGraphContext.Provider value={graphValue}>
       <div
         className="canvas-shell flex h-dvh w-screen overflow-hidden"
         data-testid="canvas-page"
@@ -2246,164 +1864,36 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             />
           )}
 
-          {/* Context menu */}
-          {contextMenu?.type === "pane" && (
-            <CanvasMenu
-              x={contextMenu.x}
-              y={contextMenu.y}
-              title="画布"
-              testId="pane-context-menu"
-              onClose={() => setContextMenu(null)}
-              items={[
-                { type: "item", id: "add-text", label: "添加文本生成", icon: <Type size={13} />, onSelect: () => addNode("text", contextMenu.flow) },
-                { type: "item", id: "add-image", label: "添加图片生成", icon: <ImageIcon size={13} />, onSelect: () => addNode("image", contextMenu.flow) },
-                { type: "item", id: "add-video", label: "添加视频生成", icon: <Video size={13} />, onSelect: () => addNode("video", contextMenu.flow) },
-                { type: "item", id: "add-note", label: "添加灵感便签", icon: <StickyNote size={13} />, onSelect: () => addNode("note", contextMenu.flow) },
-                { type: "item", id: "upload-image", label: "上传图片", icon: <Upload size={13} />, onSelect: () => void triggerUploadNew(contextMenu.flow) },
-                { type: "separator", id: "sep-1" },
-                { type: "item", id: "paste", label: "粘贴", icon: <Package size={13} />, shortcut: "Ctrl+V", onSelect: () => void pasteClipboard() },
-                { type: "item", id: "select-all", label: "全选节点", shortcut: "Ctrl+A", onSelect: selectAll },
-                { type: "item", id: "tidy", label: "整理画布", icon: <LayoutGrid size={13} />, onSelect: tidyCanvas },
-                { type: "item", id: "fit-view", label: "适应画布", icon: <Maximize2 size={13} />, onSelect: () => void reactFlow.fitView({ padding: fitPadding, duration: 300, maxZoom: 1 }) },
-              ]}
-            />
-          )}
-
-          {contextMenu?.type === "selection" && selectedNodes.length > 1 && (
-            <CanvasMenu
-              x={contextMenu.x}
-              y={contextMenu.y}
-              title={`已选 ${selectedNodes.length} 个节点`}
-              testId="selection-context-menu"
-              onClose={() => setContextMenu(null)}
-              items={[
-                ...(canGroup
-                  ? [{ type: "item" as const, id: "group", label: "打组", icon: <Group size={13} />, shortcut: "Ctrl+G", onSelect: groupSelection }]
-                  : []),
-                ...(canUngroup
-                  ? [{ type: "item" as const, id: "ungroup", label: "解散分组", icon: <Ungroup size={13} />, shortcut: "Ctrl+Shift+G", onSelect: () => ungroupSelection() }]
-                  : []),
-                { type: "item", id: "copy", label: "复制", icon: <Copy size={13} />, shortcut: "Ctrl+C", onSelect: () => void copySelection() },
-                { type: "separator", id: "sep-1" },
-                { type: "item", id: "delete", label: `删除选中（${selectedNodes.length} 个）`, icon: <Trash2 size={13} />, danger: true, shortcut: "Delete", onSelect: deleteSelection },
-              ]}
-            />
-          )}
-
-          {contextMenu?.type === "node" && menuNode && (
-            <CanvasMenu
-              x={contextMenu.x}
-              y={contextMenu.y}
-              title={getNodeTitle(menuNode.type ?? "note", menuNode.data)}
-              testId="node-context-menu"
-              onClose={() => setContextMenu(null)}
-              items={[
-                { type: "item", id: "duplicate", label: "创建副本", icon: <Copy size={13} />, onSelect: () => duplicateNode(menuNode.id) },
-                { type: "item", id: "copy", label: "复制", icon: <Copy size={13} />, shortcut: "Ctrl+C", onSelect: () => void copySelection() },
-                ...(menuNode.type === "image" && (menuNode.data as ImageNodeData).imageUrl
-                  ? [
-                      {
-                        type: "item" as const,
-                        id: "view-image",
-                        label: "查看大图",
-                        icon: <Maximize2 size={13} />,
-                        onSelect: () =>
-                          openLightbox({
-                            type: "image",
-                            url: (menuNode.data as ImageNodeData).imageUrl!,
-                            title: (menuNode.data as ImageNodeData).prompt || "图片预览",
-                          }),
-                      },
-                      {
-                        type: "item" as const,
-                        id: "download-image",
-                        label: "下载图片",
-                        icon: <Download size={13} />,
-                        onSelect: () =>
-                          downloadUrl(
-                            (menuNode.data as ImageNodeData).imageUrl!,
-                            `mcyin-image-${menuNode.id}.png`,
-                          ),
-                      },
-                    ]
-                  : []),
-                ...((menuNode.data as { status?: string }).status === "error"
-                  ? [
-                      {
-                        type: "item" as const,
-                        id: "retry",
-                        label: "重新生成",
-                        icon: <Sparkles size={13} />,
-                        onSelect: () => void retryNode(menuNode.id),
-                      },
-                    ]
-                  : []),
-                { type: "item", id: "focus", label: "居中聚焦", icon: <LocateFixed size={13} />, onSelect: () => focusNode(menuNode.id) },
-                { type: "item", id: "info", label: "节点信息", icon: <Package size={13} />, onSelect: () => setInfoNodeId(menuNode.id) },
-                ...(canGroup
-                  ? [{ type: "item" as const, id: "group", label: "打组", icon: <Group size={13} />, shortcut: "Ctrl+G", onSelect: groupSelection }]
-                  : []),
-                ...(canUngroup
-                  ? [{ type: "item" as const, id: "ungroup", label: "解散分组", icon: <Ungroup size={13} />, shortcut: "Ctrl+Shift+G", onSelect: () => ungroupSelection() }]
-                  : []),
-                { type: "separator", id: "sep-1" },
-                { type: "item", id: "delete", label: menuNode.selected && selectedNodes.length > 1 ? `删除选中（${selectedNodes.length} 个）` : "删除节点", icon: <Trash2 size={13} />, danger: true, shortcut: "Delete", onSelect: () => (menuNode.selected && selectedNodes.length > 1 ? deleteSelection() : deleteNode(menuNode.id)) },
-              ]}
-            />
-          )}
-
-          {contextMenu?.type === "edge" && menuEdge && (
-            <CanvasMenu
-              x={contextMenu.x}
-              y={contextMenu.y}
-              title="连线"
-              testId="edge-context-menu"
-              onClose={() => setContextMenu(null)}
-              items={[
-                { type: "item", id: "delete-edge", label: "断开连线", icon: <Eraser size={13} />, danger: true, shortcut: "Delete", onSelect: () => deleteEdge(menuEdge.id) },
-              ]}
-            />
-          )}
-
-          {/* Node create menu (double-click or connection drop) */}
-          {createMenu && (
-            <CanvasMenu
-              x={createMenu.x}
-              y={createMenu.y}
-              title={
-                createMenu.sourceNodeId
-                  ? "引用该节点生成"
-                  : createMenu.targetNodeId
-                    ? "添加上游节点"
-                    : "添加节点"
-              }
-              testId="node-create-menu"
-              onClose={() => setCreateMenu(null)}
-              items={
-                createMenu.sourceNodeId
-                  ? [
-                      { type: "item", id: "create-text", label: "文本生成", icon: <Type size={13} />, onSelect: () => handleCreateFromConnection("text") },
-                      { type: "item", id: "create-image", label: "图片生成", icon: <ImageIcon size={13} />, onSelect: () => handleCreateFromConnection("image") },
-                      { type: "item", id: "create-video", label: "视频生成", icon: <Video size={13} />, onSelect: () => handleCreateFromConnection("video") },
-                    ]
-                  : createMenu.targetNodeId
-                    ? [
-                        { type: "item", id: "create-note", label: "灵感便签", icon: <StickyNote size={13} />, onSelect: () => handleCreateFromConnection("note") },
-                        { type: "item", id: "create-text", label: "文本生成", icon: <Type size={13} />, onSelect: () => handleCreateFromConnection("text") },
-                        { type: "item", id: "create-image", label: "图片生成", icon: <ImageIcon size={13} />, onSelect: () => handleCreateFromConnection("image") },
-                      ]
-                    : [
-                        { type: "item", id: "create-text", label: "文本生成", icon: <Type size={13} />, onSelect: () => addNode("text", createMenu.flow) },
-                        { type: "item", id: "create-image", label: "图片生成", icon: <ImageIcon size={13} />, onSelect: () => addNode("image", createMenu.flow) },
-                        { type: "item", id: "create-video", label: "视频生成", icon: <Video size={13} />, onSelect: () => addNode("video", createMenu.flow) },
-                        { type: "item", id: "create-note", label: "灵感便签", icon: <StickyNote size={13} />, onSelect: () => addNode("note", createMenu.flow) },
-                        { type: "separator", id: "create-sep" },
-                        { type: "item", id: "create-upload", label: "上传图片", icon: <Upload size={13} />, onSelect: () => void triggerUploadNew(createMenu.flow) },
-                      ]
-              }
-            />
-          )}
-
+          <CanvasContextMenus
+            contextMenu={contextMenu}
+            createMenu={createMenu}
+            nodes={nodes}
+            edges={edges}
+            selectedCount={selectedNodes.length}
+            canGroup={canGroup}
+            canUngroup={canUngroup}
+            onCloseContextMenu={() => setContextMenu(null)}
+            onCloseCreateMenu={() => setCreateMenu(null)}
+            onAddNode={(kind, position) => addNode(kind, position)}
+            onTriggerUploadNew={(position) => void triggerUploadNew(position)}
+            onPasteClipboard={() => void pasteClipboard()}
+            onSelectAll={selectAll}
+            onTidyCanvas={tidyCanvas}
+            onFitView={() => void reactFlow.fitView({ padding: fitPadding, duration: 300, maxZoom: 1 })}
+            onGroupSelection={groupSelection}
+            onUngroupSelection={(ids) => ungroupSelection(ids)}
+            onCopySelection={() => void copySelection()}
+            onDeleteSelection={deleteSelection}
+            onDuplicateNode={duplicateNode}
+            onOpenLightbox={openLightbox}
+            onDownloadUrl={downloadUrl}
+            onRetryNode={(id) => void retryNode(id)}
+            onFocusNode={focusNode}
+            onOpenNodeInfo={openNodeInfo}
+            onDeleteNode={deleteNode}
+            onDeleteEdge={deleteEdge}
+            onCreateFromConnection={handleCreateFromConnection}
+          />
           <Lightbox payload={lightbox} onClose={() => setLightbox(null)} />
           <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
           <NodeInfoModal node={infoNode} onClose={() => setInfoNodeId(null)} />
@@ -2420,7 +1910,9 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           />
         </div>
       </div>
-      </CanvasGraphContext.Provider>
-    </CanvasActionsContext.Provider>
+          </CanvasGraphContext.Provider>
+        </CanvasPanelContext.Provider>
+      </CanvasSettingsContext.Provider>
+    </CanvasCommandsContext.Provider>
   );
 }

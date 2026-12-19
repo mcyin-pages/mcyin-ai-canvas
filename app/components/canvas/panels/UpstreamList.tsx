@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, FileText, Group, Image as ImageIcon, StickyNote
 import type { IncomingSource } from "../../../lib/graph";
 import type { ImageNodeData } from "../../../lib/types";
 import { cx, truncate } from "../../../lib/utils";
-import { useCanvasActions, useCanvasGraph } from "../CanvasActionsContext";
+import { useCanvasCommands, useCanvasGraph } from "../CanvasActionsContext";
 
 function SourceIcon({ kind }: { kind: IncomingSource["kind"] }) {
   if (kind === "image") return <ImageIcon size={12} />;
@@ -22,7 +22,7 @@ export function UpstreamList({
   /** Reference image URLs in submission order, matched to <Picture N> tokens. */
   pictureUrls?: string[];
 }) {
-  const { moveIncomingEdge, focusNode } = useCanvasActions();
+  const { moveIncomingEdge, focusNode } = useCanvasCommands();
   const { nodes } = useCanvasGraph();
   const pictureNumbersByEdgeId = useMemo(() => {
     const result = new Map<string, number[]>();

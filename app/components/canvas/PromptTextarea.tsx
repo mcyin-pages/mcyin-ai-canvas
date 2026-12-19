@@ -9,21 +9,21 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { createPortal } from "react-dom";
-import { FileText, Group, Image as ImageIcon, Music, StickyNote } from "lucide-react";
-import type { CanvasNode } from "../../lib/types";
-import { getIncomingSources, getNodeTitle, getUpstreamMentionIds } from "../../lib/graph";
-import { formatMention, type MentionCandidate } from "../../lib/mentions";
+import type { MentionCandidate } from "../../lib/mentions";
+import {
+  buildMentionCandidates,
+  buildPromptSegments,
+  buildRawTokenCandidateMap,
+  filterMentionCandidates,
+  findMentionTrigger,
+  insertMentionValue,
+  type PromptSegment,
+} from "../../lib/prompt-model";
+import { getUpstreamMentionIds } from "../../lib/graph";
 import { cx } from "../../lib/utils";
 import { useCanvasGraph } from "./CanvasActionsContext";
 
 import {
-  KIND_SUBTITLES,
-  TOKEN_REGEX,
-  type TokenPreview,
-  type PromptSegment,
-  type OverlayCaret,
-  type OverlaySelectionBox,
   collectMirrorSegments,
   measureCaretAt,
   measureAllCaretPositions,
@@ -31,11 +31,11 @@ import {
   measureSelectionBoxes,
   overlayCaretEqual,
   selectionBoxesEqual,
-  normalizeRawToken,
-  mentionKind,
-  buildMentionPreview,
-  buildRawTokenPreview,
+  type OverlayCaret,
+  type OverlaySelectionBox,
 } from "./prompt-overlay";
+import { PromptMentionMenu } from "./PromptMentionMenu";
+import { PromptTokenPreviewCard, type HoveredPromptToken } from "./PromptTokenPreviewCard";
 export function PromptTextarea({
   nodeId,
   value,
@@ -76,135 +76,44 @@ export function PromptTextarea({
   const [selectionBoxes, setSelectionBoxes] = useState<OverlaySelectionBox[]>([]);
   const [trigger, setTrigger] = useState<{ start: number; query: string } | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [hoveredToken, setHoveredToken] = useState<{
-    preview: TokenPreview;
-    rect: { left: number; top: number; bottom: number; right: number };
-  } | null>(null);
+  const [hoveredToken, setHoveredToken] = useState<HoveredPromptToken | null>(null);
   const valueRef = useRef(value);
   valueRef.current = value;
 
-  const candidates = useMemo<MentionCandidate[]>(() => {
-    const sources = getIncomingSources(nodes, edges, nodeId);
-    const seen = new Set<string>();
-    const list: MentionCandidate[] = [];
-    const pushNode = (node: CanvasNode, title?: string) => {
-      if (node.id === nodeId) return;
-      const kind = mentionKind(node);
-      if (!kind || seen.has(node.id)) return;
-      if (allowedKinds && !allowedKinds.includes(kind)) return;
-      if (!allowMediaMentions && (kind === "image" || kind === "group")) return;
-      seen.add(node.id);
-      list.push({
-        id: node.id,
-        title: title || getNodeTitle(node.type ?? "note", node.data),
-        kind,
-        subtitle: KIND_SUBTITLES[kind],
-      });
-    };
-    const pushGroupMembers = (groupId: string) => {
-      for (const member of nodes) {
-        if (member.type === "group" || member.type === "video") continue;
-        if ((member.data as { groupId?: string }).groupId !== groupId) continue;
-        pushNode(member);
-      }
-    };
-    // Explicit reference tokens from the panel (video <Picture N> / <Audio N>)
-    // come first so freshly entered URLs are easy to pick.
-    for (const extra of extraCandidates ?? []) {
-      if (seen.has(extra.id)) continue;
-      seen.add(extra.id);
-      list.push(extra);
-    }
-    // Connected upstream nodes stay first so the most relevant candidates win ties.
-    for (const source of sources) {
-      if (source.kind === "group") {
-        if (allowMediaMentions) pushNode(source.node, source.title);
-        pushGroupMembers(source.node.id);
-      } else {
-        pushNode(source.node, source.title);
-      }
-    }
-    return list;
-  }, [nodes, edges, nodeId, allowMediaMentions, allowedKinds, extraCandidates]);
+  const candidates = useMemo<MentionCandidate[]>(
+    () =>
+      buildMentionCandidates({
+        nodes,
+        edges,
+        nodeId,
+        allowMediaMentions,
+        allowedKinds,
+        extraCandidates,
+      }),
+    [nodes, edges, nodeId, allowMediaMentions, allowedKinds, extraCandidates],
+  );
 
-  const rawTokenCandidates = useMemo(() => {
-    const map = new Map<string, MentionCandidate>();
-    for (const candidate of extraCandidates ?? []) {
-      if (!candidate.insertText) continue;
-      map.set(normalizeRawToken(candidate.insertText), candidate);
-    }
-    return map;
-  }, [extraCandidates]);
+  const rawTokenCandidates = useMemo(
+    () => buildRawTokenCandidateMap(extraCandidates),
+    [extraCandidates],
+  );
 
-  const segments = useMemo<PromptSegment[]>(() => {
-    const nodeById = new Map(nodes.map((node) => [node.id, node]));
-    const result: PromptSegment[] = [];
-    let lastIndex = 0;
-    const regex = new RegExp(TOKEN_REGEX.source, TOKEN_REGEX.flags);
-    let match: RegExpExecArray | null;
-    while ((match = regex.exec(value)) !== null) {
-      const start = match.index;
-      if (start > lastIndex) {
-        result.push({ type: "text", value: value.slice(lastIndex, start), start: lastIndex, end: start });
-      }
-      const raw = match[0];
-      const end = start + raw.length;
-      if (match[1] !== undefined && match[2] !== undefined) {
-        const label = match[1];
-        const referencedId = match[2];
-        result.push({
-          type: "token",
-          raw,
-          tokenKind: "mention",
-          start,
-          end,
-          preview: buildMentionPreview(
-            nodeById.get(referencedId),
-            label,
-            allowMediaMentions,
-            nodes,
-            upstreamMentionIds,
-          ),
-        });
-      } else if (match[3] !== undefined) {
-        const number = Number.parseInt(match[3], 10);
-        const candidate = rawTokenCandidates.get(`<picture${number}>`);
-        result.push({
-          type: "token",
-          raw,
-          tokenKind: "picture",
-          start,
-          end,
-          preview: buildRawTokenPreview("picture", number, candidate),
-        });
-      } else if (match[4] !== undefined) {
-        const number = Number.parseInt(match[4], 10);
-        const candidate = rawTokenCandidates.get(`<audio${number}>`);
-        result.push({
-          type: "token",
-          raw,
-          tokenKind: "audio",
-          start,
-          end,
-          preview: buildRawTokenPreview("audio", number, candidate),
-        });
-      }
-      lastIndex = end;
-    }
-    if (lastIndex < value.length) {
-      result.push({ type: "text", value: value.slice(lastIndex), start: lastIndex, end: value.length });
-    }
-    return result;
-  }, [value, nodes, allowMediaMentions, rawTokenCandidates, upstreamMentionIds]);
+  const segments = useMemo<PromptSegment[]>(
+    () =>
+      buildPromptSegments({
+        value,
+        nodes,
+        allowMediaMentions,
+        rawTokenCandidates,
+        upstreamMentionIds,
+      }),
+    [value, nodes, allowMediaMentions, rawTokenCandidates, upstreamMentionIds],
+  );
 
-  const filtered = useMemo(() => {
-    if (!trigger) return [];
-    const query = trigger.query.trim().toLowerCase();
-    if (!query) return candidates;
-    return candidates.filter((candidate) =>
-      `${candidate.title} ${candidate.subtitle}`.toLowerCase().includes(query),
-    );
-  }, [candidates, trigger]);
+  const filtered = useMemo(
+    () => (trigger ? filterMentionCandidates(candidates, trigger.query) : []),
+    [candidates, trigger],
+  );
 
   useEffect(() => {
     setActiveIndex(0);
@@ -394,30 +303,6 @@ export function PromptTextarea({
     window.addEventListener("pointercancel", finishDrag);
   }
 
-  function updateTrigger(nextValue: string, caret: number | null) {
-    if (caret === null) {
-      setTrigger(null);
-      return;
-    }
-    const before = nextValue.slice(0, caret);
-    const atIndex = before.lastIndexOf("@");
-    if (atIndex < 0) {
-      setTrigger(null);
-      return;
-    }
-    const query = before.slice(atIndex + 1);
-    if (/[\s@]/.test(query)) {
-      setTrigger(null);
-      return;
-    }
-    const prev = atIndex > 0 ? before[atIndex - 1] : "";
-    if (prev && /[A-Za-z0-9_]/.test(prev)) {
-      setTrigger(null);
-      return;
-    }
-    setTrigger({ start: atIndex, query });
-  }
-
   function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const next = event.target.value;
     pendingSelectionRef.current = {
@@ -425,22 +310,20 @@ export function PromptTextarea({
       end: event.target.selectionEnd ?? next.length,
     };
     onChange(next);
-    updateTrigger(next, event.target.selectionStart);
+    setTrigger(findMentionTrigger(next, event.target.selectionStart));
   }
 
   function insertMention(candidate: MentionCandidate) {
     if (!trigger) return;
     const textarea = textareaRef.current;
     const caret = textarea?.selectionStart ?? value.length;
-    const token = `${candidate.insertText || formatMention(candidate.title, candidate.id)} `;
-    const nextValue = `${value.slice(0, trigger.start)}${token}${value.slice(caret)}`;
-    const position = trigger.start + token.length;
-    pendingSelectionRef.current = { start: position, end: position };
-    onChange(nextValue);
+    const inserted = insertMentionValue(value, caret, trigger, candidate);
+    pendingSelectionRef.current = { start: inserted.caret, end: inserted.caret };
+    onChange(inserted.value);
     setTrigger(null);
     window.requestAnimationFrame(() => {
       textarea?.focus();
-      textarea?.setSelectionRange(position, position);
+      textarea?.setSelectionRange(inserted.caret, inserted.caret);
       syncOverlay();
     });
   }
@@ -472,19 +355,6 @@ export function PromptTextarea({
       setTrigger(null);
     }
   }
-
-  const tooltipStyle = (() => {
-    if (!hoveredToken) return undefined;
-    const viewportWidth = typeof window === "undefined" ? 1024 : window.innerWidth;
-    const viewportHeight = typeof window === "undefined" ? 768 : window.innerHeight;
-    const width = Math.min(292, viewportWidth - 16);
-    const left = Math.max(8, Math.min(hoveredToken.rect.left, viewportWidth - width - 8));
-    const placeAbove =
-      viewportHeight - hoveredToken.rect.bottom < 230 && hoveredToken.rect.top > 230;
-    return placeAbove
-      ? { left, bottom: viewportHeight - hoveredToken.rect.top + 8, width, maxWidth: viewportWidth - 16 }
-      : { left, top: hoveredToken.rect.bottom + 8, width, maxWidth: viewportWidth - 16 };
-  })();
 
   return (
     <div className="relative">
@@ -585,119 +455,16 @@ export function PromptTextarea({
         </div>
       ) : null}
       {open && (
-        <div
-          className="absolute left-0 top-full z-[90] mt-1 w-full overflow-hidden rounded-xl border border-ink-600/90 bg-ink-850/95 p-1 shadow-[0_18px_50px_-16px_rgba(0,0,0,0.9)] backdrop-blur-xl"
-          role="listbox"
-          data-testid={`mention-menu-${nodeId}`}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {filtered.length === 0 ? (
-            <div className="px-2 py-1.5 text-[10.5px] text-sand-500">
-              {candidates.length === 0 ? "没有可引用的候选节点" : "没有匹配的候选节点"}
-            </div>
-          ) : (
-            <div className="max-h-44 overflow-y-auto">
-              {filtered.map((candidate, index) => (
-                <button
-                  key={candidate.id}
-                  type="button"
-                  role="option"
-                  aria-selected={index === activeIndex}
-                  data-testid={`mention-option-${nodeId}-${candidate.id}`}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => insertMention(candidate)}
-                  className={cx(
-                    "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition",
-                    index === activeIndex
-                      ? "bg-brand-300/12 text-brand-100"
-                      : "text-sand-300 hover:bg-white/[0.05]",
-                  )}
-                >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-ink-600 bg-ink-900/70 text-sand-400">
-                    {candidate.kind === "image" || candidate.kind === "picture" ? (
-                      <ImageIcon size={11} />
-                    ) : candidate.kind === "audio" ? (
-                      <Music size={11} />
-                    ) : candidate.kind === "note" ? (
-                      <StickyNote size={11} />
-                    ) : candidate.kind === "group" ? (
-                      <Group size={11} />
-                    ) : (
-                      <FileText size={11} />
-                    )}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[11px] font-medium">{candidate.title}</span>
-                    <span className="block truncate text-[9.5px] text-sand-500">{candidate.subtitle}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <PromptMentionMenu
+          nodeId={nodeId}
+          candidatesCount={candidates.length}
+          filtered={filtered}
+          activeIndex={activeIndex}
+          onActiveIndexChange={setActiveIndex}
+          onSelect={insertMention}
+        />
       )}
-      {hoveredToken && tooltipStyle && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              role="tooltip"
-              data-testid={`prompt-token-preview-${nodeId}`}
-              className="pointer-events-none fixed z-[400] rounded-xl border border-ink-600/90 bg-ink-850/95 p-2.5 text-left text-sand-200 shadow-[0_22px_60px_-18px_rgba(0,0,0,0.75)] backdrop-blur-xl"
-              style={tooltipStyle}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate text-[11.5px] font-semibold text-sand-100">
-                    {hoveredToken.preview.title}
-                  </div>
-                  {hoveredToken.preview.subtitle ? (
-                    <div className="mt-0.5 truncate text-[9.5px] text-sand-500">
-                      {hoveredToken.preview.subtitle}
-                    </div>
-                  ) : null}
-                </div>
-                <span
-                  className={cx(
-                    "prompt-token-status shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-medium",
-                    hoveredToken.preview.valid
-                      ? "prompt-token-status-valid"
-                      : "prompt-token-status-invalid",
-                  )}
-                >
-                  {hoveredToken.preview.valid ? "生效" : "失效"}
-                </span>
-              </div>
-              {hoveredToken.preview.valid ? (
-                <>
-                  {hoveredToken.preview.imageUrl ? (
-                    <div className="mt-2 max-h-[170px] overflow-hidden rounded-lg border border-ink-700 bg-ink-950/70">
-                      <img
-                        src={hoveredToken.preview.imageUrl}
-                        alt={hoveredToken.preview.title}
-                        className="max-h-[168px] w-full object-contain"
-                        onError={(event) => {
-                          event.currentTarget.style.display = "none";
-                        }}
-                      />
-                    </div>
-                  ) : null}
-                  {hoveredToken.preview.text ? (
-                    <div className="mt-2 max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words text-[10.5px] leading-relaxed text-sand-300">
-                      {hoveredToken.preview.text}
-                    </div>
-                  ) : null}
-                  {!hoveredToken.preview.imageUrl && !hoveredToken.preview.text ? (
-                    <p className="mt-2 text-[10.5px] text-sand-500">（暂无内容）</p>
-                  ) : null}
-                </>
-              ) : (
-                <p className="prompt-token-invalid-reason mt-2 text-[10.5px] leading-relaxed">
-                  {hoveredToken.preview.reason || "该引用当前不会生效。"}
-                </p>
-              )}
-            </div>,
-            document.body,
-          )
-        : null}
+      {hoveredToken ? <PromptTokenPreviewCard nodeId={nodeId} token={hoveredToken} /> : null}
     </div>
   );
 }

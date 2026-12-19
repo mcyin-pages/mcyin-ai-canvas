@@ -1,10 +1,10 @@
-import { useState, type SyntheticEvent } from "react";
+import { memo, useState, type SyntheticEvent } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { Image as ImageIcon, ImagePlus, LoaderCircle, X } from "lucide-react";
 import type { CanvasNode, ImageNodeData, ImageResultSlot } from "../../../lib/types";
 import { MODELS } from "../../../lib/constants";
 import { cx } from "../../../lib/utils";
-import { useCanvasActions } from "../CanvasActionsContext";
+import { useCanvasCommands, useCanvasSettings } from "../CanvasActionsContext";
 import { ImageConfigPanel } from "../panels/ImageConfigPanel";
 import { NodeError, NodeShell } from "./NodeShell";
 
@@ -14,14 +14,10 @@ function normalizeSlots(id: string, data: ImageNodeData): ImageResultSlot[] {
   return [{ id: `${id}-primary`, url: data.imageUrl, createdAt: 0 }];
 }
 
-export function ImageNode({ id, data, selected }: NodeProps<CanvasNode>) {
+function ImageNodeImpl({ id, data, selected }: NodeProps<CanvasNode>) {
   const image = data as ImageNodeData;
-  const {
-    updateNodeData,
-    runImageNode,
-    uploadIntoImageNode,
-    settings,
-  } = useCanvasActions();
+  const { updateNodeData, runImageNode, uploadIntoImageNode } = useCanvasCommands();
+  const settings = useCanvasSettings();
   const running = image.status === "running";
   const aspectRatio = image.ratio.replace(":", " / ");
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(
@@ -237,3 +233,5 @@ export function ImageNode({ id, data, selected }: NodeProps<CanvasNode>) {
     </NodeShell>
   );
 }
+
+export const ImageNode = memo(ImageNodeImpl);

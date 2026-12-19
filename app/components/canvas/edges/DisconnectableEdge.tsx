@@ -7,7 +7,7 @@ import {
 } from "@xyflow/react";
 import { Unplug } from "lucide-react";
 import type { CanvasEdge } from "../../../lib/types";
-import { useCanvasActions } from "../CanvasActionsContext";
+import { useCanvasCommands } from "../CanvasActionsContext";
 
 export function DisconnectableEdge({
   id,
@@ -20,7 +20,7 @@ export function DisconnectableEdge({
   selected,
   style,
 }: EdgeProps<CanvasEdge>) {
-  const { deleteEdge } = useCanvasActions();
+  const { deleteEdge } = useCanvasCommands();
   const [hovered, setHovered] = useState(false);
 
   const [edgePath, labelX, labelY] = getBezierPath({

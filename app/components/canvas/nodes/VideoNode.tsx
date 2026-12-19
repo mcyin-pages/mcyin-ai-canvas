@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { Clapperboard, LoaderCircle, Play } from "lucide-react";
 import type { CanvasNode, VideoNodeData } from "../../../lib/types";
@@ -11,14 +11,14 @@ import { AgnesApiError, getErrorMessage, pollVideoTask } from "../../../lib/agne
 import { cx, formatElapsed } from "../../../lib/utils";
 import { useApiKey } from "../../../context/ApiKeyContext";
 import { useToast } from "../../../context/ToastContext";
-import { useCanvasActions } from "../CanvasActionsContext";
+import { useCanvasCommands } from "../CanvasActionsContext";
 import { CanvasVideoPlayer } from "../VideoPlayer";
 import { VideoConfigPanel } from "../panels/VideoConfigPanel";
 import { NodeError, NodeShell } from "./NodeShell";
 
-export function VideoNode({ id, data, selected }: NodeProps<CanvasNode>) {
+function VideoNodeImpl({ id, data, selected }: NodeProps<CanvasNode>) {
   const video = data as VideoNodeData;
-  const { updateNodeData } = useCanvasActions();
+  const { updateNodeData } = useCanvasCommands();
   const { apiKey } = useApiKey();
   const { toast } = useToast();
 
@@ -239,3 +239,5 @@ export function VideoNode({ id, data, selected }: NodeProps<CanvasNode>) {
     </NodeShell>
   );
 }
+
+export const VideoNode = memo(VideoNodeImpl);

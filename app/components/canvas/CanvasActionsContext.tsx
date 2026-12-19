@@ -5,20 +5,25 @@ import type {
   CanvasEdge,
   CanvasNode,
   CanvasNodeData,
+  CanvasNodeDataPatch,
   LightboxPayload,
   ProjectSettings,
 } from "../../lib/types";
 
 export type CreatableNodeKind = "text" | "image" | "video" | "note";
 
-export interface CanvasActionsValue {
-  settings: Required<ProjectSettings>;
-  /** Node whose configuration panel is currently open below the node. */
-  panelNodeId: string | null;
-  updateNodeData: (
-    id: string,
-    patch: Record<string, unknown> | ((data: CanvasNodeData) => CanvasNodeData),
-  ) => void;
+export type UpdateNodeData = (
+  id: string,
+  patch: CanvasNodeDataPatch | ((data: CanvasNodeData) => CanvasNodeData),
+) => void;
+
+/**
+ * Stable command surface. Every function here is referentially stable for the
+ * lifetime of an editor instance, so consumers never re-render on selection,
+ * settings or panel changes just to keep their callbacks fresh.
+ */
+export interface CanvasCommandsValue {
+  updateNodeData: UpdateNodeData;
   deleteNode: (id: string) => void;
   deleteNodes: (ids: string[]) => void;
   /** Clears node/edge selection (also closes the node config panel / mobile sheet). */
@@ -46,12 +51,28 @@ export interface CanvasActionsValue {
   moveIncomingEdge: (targetId: string, edgeId: string, direction: -1 | 1) => void;
 }
 
-export const CanvasActionsContext = createContext<CanvasActionsValue | null>(null);
+export const CanvasCommandsContext = createContext<CanvasCommandsValue | null>(null);
 
-export function useCanvasActions(): CanvasActionsValue {
-  const context = useContext(CanvasActionsContext);
-  if (!context) throw new Error("useCanvasActions must be used inside CanvasActionsContext");
+export function useCanvasCommands(): CanvasCommandsValue {
+  const context = useContext(CanvasCommandsContext);
+  if (!context) throw new Error("useCanvasCommands must be used inside CanvasCommandsContext");
   return context;
+}
+
+/** Reactive appearance settings (background mode, image info, theme). */
+export const CanvasSettingsContext = createContext<Required<ProjectSettings> | null>(null);
+
+export function useCanvasSettings(): Required<ProjectSettings> {
+  const context = useContext(CanvasSettingsContext);
+  if (!context) throw new Error("useCanvasSettings must be used inside CanvasSettingsContext");
+  return context;
+}
+
+/** Id of the node whose config panel is open; separate so only shell nodes subscribe. */
+export const CanvasPanelContext = createContext<string | null>(null);
+
+export function useCanvasPanelNodeId(): string | null {
+  return useContext(CanvasPanelContext);
 }
 
 /** Graph snapshot context kept separate so node components only subscribe when needed. */
