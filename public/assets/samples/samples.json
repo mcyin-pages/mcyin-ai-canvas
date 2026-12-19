@@ -54,7 +54,7 @@
         "size": "4K",
         "ratio": "16:9",
         "status": "success",
-        "imageUrl": "https://ai-canvas.mcyin.com/samples/sample.png",
+        "imageUrl": "https://ai-canvas.mcyin.com/assets/samples/sample.png",
         "source": "generated",
         "usedRefs": 0,
         "elapsedMs": 20497
@@ -81,7 +81,7 @@
         "refAudioUrlsInput": "",
         "status": "success",
         "progress": 100,
-        "videoUrl": "https://ai-canvas.mcyin.com/samples/sample.mp4",
+        "videoUrl": "https://ai-canvas.mcyin.com/assets/samples/sample.mp4",
         "taskId": "task_9W3O4cLUePP7iNHQriO4pcnxlZPugE8n",
         "videoId": "task_9W3O4cLUePP7iNHQriO4pcnxlZPugE8n",
         "startedAt": 1797557505940,

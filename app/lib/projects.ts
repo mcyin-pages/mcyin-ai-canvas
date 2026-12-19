@@ -232,7 +232,7 @@ export function createSampleProjectRecord(options: {
     },
     "sample-text",
   );
-  const sampleImageUrl = "https://ai-canvas.mcyin.com/samples/sample.png";
+  const sampleImageUrl = "https://ai-canvas.mcyin.com/assets/samples/sample.png";
   const image = createImageNode(
     compactLayout ? { x: 20, y: 790 } : { x: 940, y: 118 },
     defaultImageData("", {
@@ -257,7 +257,7 @@ export function createSampleProjectRecord(options: {
       aspectRatio: "16:9",
       status: "success",
       progress: 100,
-      videoUrl: "https://ai-canvas.mcyin.com/samples/sample.mp4",
+      videoUrl: "https://ai-canvas.mcyin.com/assets/samples/sample.mp4",
       taskId: "task_9W3O4cLUePP7iNHQriO4pcnxlZPugE8n",
       videoId: "task_9W3O4cLUePP7iNHQriO4pcnxlZPugE8n",
       startedAt: 1797557505940,
