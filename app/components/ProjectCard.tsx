@@ -59,11 +59,11 @@ export function ProjectCard({ meta, onDuplicate, onDelete, highlight = false }: 
         <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-ink-700/75 bg-ink-900">
           <ProjectThumb meta={meta} />
           <div className="absolute inset-0 bg-gradient-to-t from-ink-950/55 via-transparent to-transparent opacity-70" />
-          <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-ink-950/70 px-2.5 py-1 text-[10px] font-medium text-sand-200 backdrop-blur-md">
+          <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-ink-600/70 bg-ink-950/70 px-2.5 py-1 text-[10px] font-medium text-sand-200 backdrop-blur-md">
             <Layers size={11} className="text-brand-300" />
             {meta.nodeCount} 节点 · {meta.edgeCount} 连线
           </span>
-          <span className="absolute right-3 top-3 rounded-full border border-white/10 bg-ink-950/65 px-2 py-1 text-[10px] text-sand-300 backdrop-blur-md">
+          <span className="absolute right-3 top-3 rounded-full border border-ink-600/70 bg-ink-950/65 px-2 py-1 text-[10px] text-sand-300 backdrop-blur-md">
             {describeProjectTemplate(meta.template)}
           </span>
         </div>
@@ -90,7 +90,7 @@ export function ProjectCard({ meta, onDuplicate, onDelete, highlight = false }: 
               onClick={() => onDuplicate(meta)}
               aria-label={`复制画布：${meta.name}`}
               title="复制画布"
-              className="focus-ring flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-ink-950/80 text-sand-200 backdrop-blur-md transition hover:border-brand-300/40 hover:text-brand-200"
+              className="focus-ring flex h-7 w-7 items-center justify-center rounded-lg border border-ink-600/70 bg-ink-950/80 text-sand-200 backdrop-blur-md transition hover:border-brand-300/40 hover:text-brand-200"
             >
               <Copy size={13} />
             </button>
@@ -101,7 +101,7 @@ export function ProjectCard({ meta, onDuplicate, onDelete, highlight = false }: 
               onClick={() => onDelete(meta)}
               aria-label={`删除画布：${meta.name}`}
               title="删除画布"
-              className="focus-ring flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-ink-950/80 text-sand-200 backdrop-blur-md transition hover:border-red-400/40 hover:text-red-300"
+              className="focus-ring flex h-7 w-7 items-center justify-center rounded-lg border border-ink-600/70 bg-ink-950/80 text-sand-200 backdrop-blur-md transition hover:border-red-400/40 hover:text-red-300"
             >
               <Trash2 size={13} />
             </button>

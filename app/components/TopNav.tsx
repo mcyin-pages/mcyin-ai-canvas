@@ -1,7 +1,8 @@
 import { NavLink } from "react-router";
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, Moon, ShieldCheck, Sun } from "lucide-react";
 import { Brand } from "./Logo";
 import { useApiKey } from "../context/ApiKeyContext";
+import { useTheme } from "../context/ThemeContext";
 import { cx } from "../lib/utils";
 
 const links = [
@@ -12,9 +13,11 @@ const links = [
 
 export function TopNav() {
   const { hasKey, openKeyDialog } = useApiKey();
+  const { theme, toggleTheme } = useTheme();
+  const isLight = theme === "light";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-ink-950/78 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-ink-700/60 bg-ink-950/78 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Brand size={34} />
         <nav className="hidden items-center gap-1 rounded-full border border-ink-700/70 bg-ink-900/70 p-1 sm:flex" aria-label="主导航">
@@ -37,6 +40,16 @@ export function TopNav() {
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={toggleTheme}
+            data-testid="theme-toggle"
+            aria-label={isLight ? "切换到深色模式" : "切换到浅色模式"}
+            title={isLight ? "切换到深色模式" : "切换到浅色模式"}
+            className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-ink-700/80 bg-ink-900/60 text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200"
+          >
+            {isLight ? <Moon size={15} /> : <Sun size={15} />}
+          </button>
+          <button
+            type="button"
             onClick={() => openKeyDialog()}
             data-testid="topnav-api-key"
             className={cx(
@@ -51,7 +64,7 @@ export function TopNav() {
           </button>
         </div>
       </div>
-      <nav className="flex items-center gap-1 overflow-x-auto border-t border-white/[0.04] px-4 py-2 sm:hidden" aria-label="移动端导航">
+      <nav className="flex items-center gap-1 overflow-x-auto border-t border-ink-700/50 px-4 py-2 sm:hidden" aria-label="移动端导航">
         {links.map((link) => (
           <NavLink
             key={link.to}

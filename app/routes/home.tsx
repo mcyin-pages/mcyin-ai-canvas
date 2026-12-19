@@ -337,7 +337,7 @@ export default function HomePage() {
                 <span className="text-sand-600">无需注册本站 · 不经过服务器</span>
               </div>
 
-              <dl className="mt-10 grid max-w-lg grid-cols-4 gap-3 border-t border-white/[0.07] pt-6">
+              <dl className="mt-10 grid max-w-lg grid-cols-4 gap-3 border-t border-ink-700/70 pt-6">
                 {[
                   ["3", "Agnes 模型"],
                   ["1", "API Key 直连"],
@@ -359,7 +359,7 @@ export default function HomePage() {
         </section>
 
         {/* Workflow strip */}
-        <section className="border-y border-white/[0.06] bg-ink-900/45">
+        <section className="border-y border-ink-700/60 bg-ink-900/45">
           <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
             <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
               <div>
@@ -415,7 +415,7 @@ export default function HomePage() {
         )}
 
         {/* Features */}
-        <section className={recent.length > 0 ? "border-t border-white/[0.06] bg-ink-900/30" : ""}>
+        <section className={recent.length > 0 ? "border-t border-ink-700/60 bg-ink-900/30" : ""}>
           <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
             <div className="max-w-2xl">
               <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-sand-500">Built for flow</span>

@@ -4,7 +4,7 @@ import { Brand } from "./Logo";
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-white/[0.06] bg-ink-950/80">
+    <footer className="border-t border-ink-700/60 bg-ink-950/80">
       <div className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
         <div className="max-w-sm">
           <Brand size={30} />

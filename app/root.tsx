@@ -14,6 +14,7 @@ import "./app.css";
 import { ToastProvider } from "./context/ToastContext";
 import { ApiKeyProvider } from "./context/ApiKeyContext";
 import { ProjectsProvider } from "./context/ProjectsContext";
+import { ThemeProvider, DEFAULT_THEME, THEME_STORAGE_KEY } from "./context/ThemeContext";
 import { ApiKeyModal } from "./components/ApiKeyModal";
 import { LogoMark } from "./components/Logo";
 import { Button } from "./components/ui/Button";
@@ -27,13 +28,18 @@ export const links: Route.LinksFunction = () => [
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh-CN" className="dark" data-theme="dark">
+    <html lang="zh-CN" className={DEFAULT_THEME === "dark" ? "dark" : undefined} data-theme={DEFAULT_THEME}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
         <meta name="theme-color" content="#0C0A0B" />
         <meta name="color-scheme" content="dark light" />
         <meta name="supported-color-schemes" content="dark light" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;document.documentElement.classList.toggle("dark",t==="dark");}}catch(e){}})();`,
+          }}
+        />
         <meta
           name="description"
           content="小殷AI画布（mcyin-ai-canvas）— 基于 Agnes AI 的纯客户端无限画布，把文本、图片与视频创作连成一条流畅的工作流。"
@@ -68,14 +74,16 @@ export default function App() {
   }, []);
 
   return (
-    <ToastProvider>
-      <ApiKeyProvider>
-        <ProjectsProvider>
-          <Outlet />
-          <ApiKeyModal />
-        </ProjectsProvider>
-      </ApiKeyProvider>
-    </ToastProvider>
+    <ThemeProvider>
+      <ToastProvider>
+        <ApiKeyProvider>
+          <ProjectsProvider>
+            <Outlet />
+            <ApiKeyModal />
+          </ProjectsProvider>
+        </ApiKeyProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }
 

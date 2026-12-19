@@ -88,6 +88,7 @@ import { useCanvasGeneration } from "./hooks/useCanvasGeneration";
 
 import { useApiKey } from "../../context/ApiKeyContext";
 import { useProjects } from "../../context/ProjectsContext";
+import { useTheme } from "../../context/ThemeContext";
 import { useToast } from "../../context/ToastContext";
 import type {
   CanvasAssetRecord,
@@ -206,6 +207,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const { getProject, saveProject, createProject, createSampleProject } = useProjects();
   const { apiKey, hasKey, ensureApiKey, openKeyDialog } = useApiKey();
   const { toast } = useToast();
+  const { theme, setTheme } = useTheme();
   const reactFlow = useReactFlow<CanvasNode, CanvasEdge>();
   const viewportLive = useViewport();
 
@@ -403,40 +405,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       document.title = "小殷AI画布 · mcyin-ai-canvas";
     };
   }, [name, loadState]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const colorSchemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-    const supportedSchemesMeta = document.querySelector<HTMLMetaElement>(
-      'meta[name="supported-color-schemes"]',
-    );
-    const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    const previousColorScheme = colorSchemeMeta?.getAttribute("content") ?? null;
-    const previousSupportedSchemes = supportedSchemesMeta?.getAttribute("content") ?? null;
-    const previousThemeColor = themeColorMeta?.getAttribute("content") ?? null;
-    const isLight = settings.theme === "light";
-    root.dataset.theme = settings.theme;
-    // Mobile browsers in dark mode (Chrome Auto Dark Theme, OEM browser night modes)
-    // algorithmically darken pages they believe are light-only. The light theme is a
-    // deliberate design, so opt out with "only light"; the dark theme is handled by
-    // our own CSS. Also keep the browser address bar colour in sync with the canvas.
-    const schemeValue = isLight ? "only light" : "dark light";
-    colorSchemeMeta?.setAttribute("content", schemeValue);
-    supportedSchemesMeta?.setAttribute("content", schemeValue);
-    themeColorMeta?.setAttribute("content", isLight ? "#F4EFE6" : "#0C0A0B");
-    return () => {
-      delete root.dataset.theme;
-      if (colorSchemeMeta && previousColorScheme !== null) {
-        colorSchemeMeta.setAttribute("content", previousColorScheme);
-      }
-      if (supportedSchemesMeta && previousSupportedSchemes !== null) {
-        supportedSchemesMeta.setAttribute("content", previousSupportedSchemes);
-      }
-      if (themeColorMeta && previousThemeColor !== null) {
-        themeColorMeta.setAttribute("content", previousThemeColor);
-      }
-    };
-  }, [settings.theme]);
 
   /**
    * A saved viewport belongs to the screen that produced it (e.g. the desktop sample
@@ -1175,8 +1143,15 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   );
 
   const updateSettings = useCallback((patch: Partial<ProjectSettings>) => {
+    if (patch.theme) {
+      setTheme(patch.theme);
+      const { theme: _theme, ...rest } = patch;
+      if (Object.keys(rest).length === 0) return;
+      setSettings((current) => ({ ...current, ...rest }));
+      return;
+    }
     setSettings((current) => ({ ...current, ...patch }));
-  }, []);
+  }, [setTheme]);
 
   const openRequestPreview = useCallback((id: string) => setPreviewNodeId(id), []);
 
@@ -1832,12 +1807,12 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const canUngroup = canUngroupSelectedNodes(selectedIds, nodes);
   const hasDeletableSelection = selectedNodes.length > 0 || edges.some((edge) => edge.selected);
 
-  const minimapBg = settings.theme === "light" ? "#fffdf9" : "#171314";
-  const minimapMask = settings.theme === "light" ? "rgba(246,241,233,0.72)" : "rgba(12,10,11,0.74)";
+  const minimapBg = theme === "light" ? "#fffdf9" : "#171314";
+  const minimapMask = theme === "light" ? "rgba(246,241,233,0.72)" : "rgba(12,10,11,0.74)";
   const backgroundDotColor =
-    settings.theme === "light" ? "rgba(180,140,70,0.30)" : "rgba(250,213,81,0.16)";
+    theme === "light" ? "rgba(180,140,70,0.30)" : "rgba(250,213,81,0.16)";
   const backgroundLineColor =
-    settings.theme === "light" ? "rgba(180,140,70,0.18)" : "rgba(250,213,81,0.10)";
+    theme === "light" ? "rgba(180,140,70,0.18)" : "rgba(250,213,81,0.10)";
 
   return (
     <CanvasActionsContext.Provider value={actionsValue}>
@@ -2374,7 +2349,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           {appearanceOpen && (
             <div className="absolute bottom-[calc(68px_+_env(safe-area-inset-bottom))] left-1/2 z-30 -translate-x-1/2">
               <CanvasAppearancePanel
-                settings={settings}
+                settings={{ ...settings, theme }}
                 onUpdate={updateSettings}
                 onClearCanvas={() => {
                   setAppearanceOpen(false);

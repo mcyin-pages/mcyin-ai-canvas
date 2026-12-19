@@ -22,7 +22,6 @@ export function Lightbox({ payload, onClose }: LightboxProps) {
       size="xl"
       title={payload.title || (isVideo ? "视频预览" : "图片预览")}
       subtitle={isVideo ? "Video.js 播放器 · 支持全屏与下载" : "原始比例预览"}
-      panelClassName="!bg-[#100d0e]"
       testId="lightbox"
       footer={
         <>
@@ -30,7 +29,7 @@ export function Lightbox({ payload, onClose }: LightboxProps) {
             href={payload.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="focus-ring inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm text-sand-300 transition hover:bg-white/[0.05] hover:text-cream"
+            className="focus-ring inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm text-sand-300 transition hover:bg-ink-750 hover:text-cream"
           >
             <ExternalLink size={15} />
             在新标签页打开

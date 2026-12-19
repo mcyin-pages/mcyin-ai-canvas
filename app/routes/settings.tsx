@@ -7,8 +7,10 @@ import {
   EyeOff,
   KeyRound,
   LoaderCircle,
+  Moon,
   ShieldCheck,
   Sparkles,
+  Sun,
   Trash2,
 } from "lucide-react";
 import { TopNav } from "../components/TopNav";
@@ -18,6 +20,7 @@ import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { LogoMark } from "../components/Logo";
 import { useApiKey } from "../context/ApiKeyContext";
 import { useProjects } from "../context/ProjectsContext";
+import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage, validateApiKey } from "../lib/agnes";
 import { AGNES_BASE_URL, AGNES_DOCS, API_KEY_STORAGE_KEY, MODELS } from "../lib/constants";
@@ -39,6 +42,7 @@ export default function SettingsPage() {
   const { apiKey, hasKey, saveApiKey, clearApiKey } = useApiKey();
   const { metas, ready, clearAll } = useProjects();
   const { toast } = useToast();
+  const { theme, setTheme } = useTheme();
 
   const [draftKey, setDraftKey] = useState(apiKey);
   const [showKey, setShowKey] = useState(false);
@@ -365,7 +369,45 @@ export default function SettingsPage() {
 
             {/* Aside quickstart */}
             <aside className="space-y-5">
-              <section className="rounded-2xl border border-brand-300/25 bg-[linear-gradient(160deg,rgba(250,213,81,0.10),rgba(218,131,83,0.04)_45%,rgba(23,19,20,0.9))] p-5">
+              <section className="rounded-2xl border border-ink-700/85 bg-ink-850/80 p-5" data-testid="settings-appearance">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-brand-300/25 bg-brand-300/10 text-brand-300">
+                    {theme === "light" ? <Sun size={17} /> : <Moon size={17} />}
+                  </span>
+                  <div>
+                    <h3 className="text-[13px] font-semibold text-cream">外观主题</h3>
+                    <p className="mt-0.5 text-[11px] text-sand-500">全局共享，同步应用到所有页面与画布</p>
+                  </div>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-ink-900/70 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setTheme("dark")}
+                    data-testid="settings-theme-dark"
+                    aria-pressed={theme === "dark"}
+                    className={`focus-ring inline-flex h-9 items-center justify-center gap-1.5 rounded-md text-[12px] font-medium transition ${
+                      theme === "dark" ? "appearance-option-active" : "text-sand-400 hover:text-sand-100"
+                    }`}
+                  >
+                    <Moon size={14} />
+                    深色
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTheme("light")}
+                    data-testid="settings-theme-light"
+                    aria-pressed={theme === "light"}
+                    className={`focus-ring inline-flex h-9 items-center justify-center gap-1.5 rounded-md text-[12px] font-medium transition ${
+                      theme === "light" ? "appearance-option-active" : "text-sand-400 hover:text-sand-100"
+                    }`}
+                  >
+                    <Sun size={14} />
+                    浅色
+                  </button>
+                </div>
+              </section>
+
+              <section className="quickstart-card rounded-2xl border border-brand-300/25 p-5">
                 <div className="inline-flex items-center gap-2 rounded-full border border-brand-300/25 bg-ink-950/40 px-2.5 py-1 text-[10.5px] font-medium text-brand-200">
                   <Sparkles size={12} />
                   三步开始创作
