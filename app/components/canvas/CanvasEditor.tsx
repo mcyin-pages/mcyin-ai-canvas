@@ -1863,8 +1863,12 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             onAddImage={(dataUrl) => {
               addUploadedImage(dataUrl);
               toast("图片素材已添加到画布。", "success");
+              if (isNarrowScreen) setSidePanelOpen(false);
             }}
-            onFocusNode={(id) => focusNode(id)}
+            onFocusNode={(id) => {
+              focusNode(id);
+              if (isNarrowScreen) setSidePanelOpen(false);
+            }}
             onCreatePromptNode={(prompt) => {
               const node = createTextNode(findPositionForNewNode("text"), defaultTextData(prompt));
               setNodes((current) => [
@@ -1872,6 +1876,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
                 { ...node, selected: true },
               ]);
               toast("已创建带提示词的文本节点。", "success");
+              if (isNarrowScreen) setSidePanelOpen(false);
             }}
           />
           </>
