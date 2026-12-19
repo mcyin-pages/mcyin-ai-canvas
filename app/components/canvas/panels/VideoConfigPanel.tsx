@@ -21,7 +21,6 @@ import {
   VIDEO_RATIOS,
   VIDEO_SECONDS,
   type VideoMode,
-  type VideoRatio,
   type VideoSeconds,
 } from "../../../lib/constants";
 import { getErrorMessage, resolveVideoMedia } from "../../../lib/agnes";
@@ -30,7 +29,7 @@ import { resolvePromptMentions, type MentionCandidate } from "../../../lib/menti
 import { buildVideoGenerationInput } from "../../../lib/request-inputs";
 import { copyText, cx, formatElapsed, parseUrlLines, truncate } from "../../../lib/utils";
 import { useToast } from "../../../context/ToastContext";
-import { Select } from "../../ui/Select";
+import { DurationSlider, RatioPicker } from "./ChoiceControls";
 import { useCanvasActions, useCanvasGraph } from "../CanvasActionsContext";
 import { PromptTextarea } from "../PromptTextarea";
 import { CountBadge, NodeError } from "../nodes/NodeShell";
@@ -494,63 +493,46 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
             </p>
           )}
 
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10.5px] text-sand-500">时长</span>
-              <Select
-                aria-label="视频时长"
-                data-testid={`video-seconds-${id}`}
-                value={data.seconds}
-                onChange={(event) => updateNodeData(id, { seconds: event.target.value as VideoSeconds })}
-              >
-                {VIDEO_SECONDS.map((seconds) => (
-                  <option key={seconds} value={seconds}>
-                    {seconds} 秒
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <span className="rounded-md border border-ink-600/80 bg-ink-900/60 px-2 py-1 text-[10px] font-medium text-sand-400">
-              720P · 画幅跟随图片
-            </span>
-          </div>
+          <DurationSlider
+            label="时长"
+            headerRight={
+              <span className="rounded-md border border-ink-600/80 bg-ink-900/60 px-2 py-1 text-[10px] font-medium text-sand-400">
+                720P · 画幅跟随图片
+              </span>
+            }
+            value={Number(data.seconds)}
+            min={Number(VIDEO_SECONDS[0])}
+            max={Number(VIDEO_SECONDS[VIDEO_SECONDS.length - 1])}
+            tickValues={[4, 6, 8, 10, 12]}
+            onChange={(seconds) =>
+              updateNodeData(id, { seconds: String(seconds) as VideoSeconds })
+            }
+            ariaLabel="视频时长"
+            testId={`video-seconds-${id}`}
+            valueTestId={`video-seconds-value-${id}`}
+          />
         </div>
       ) : (
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <div className="flex flex-1 items-center gap-1.5">
-              <span className="shrink-0 text-[10.5px] text-sand-500">画幅</span>
-              <Select
-                wrapperClassName="flex-1"
-                aria-label="视频画幅比例"
-                data-testid={`video-ratio-${id}`}
-                value={data.aspectRatio}
-                onChange={(event) => updateNodeData(id, { aspectRatio: event.target.value as VideoRatio })}
-              >
-                {VIDEO_RATIOS.map((ratio) => (
-                  <option key={ratio} value={ratio}>
-                    {ratio}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-1 items-center gap-1.5">
-              <span className="shrink-0 text-[10.5px] text-sand-500">时长</span>
-              <Select
-                wrapperClassName="flex-1"
-                aria-label="视频时长"
-                data-testid={`video-seconds-${id}`}
-                value={data.seconds}
-                onChange={(event) => updateNodeData(id, { seconds: event.target.value as VideoSeconds })}
-              >
-                {VIDEO_SECONDS.map((seconds) => (
-                  <option key={seconds} value={seconds}>
-                    {seconds} 秒
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
+        <div className="space-y-2.5">
+          <RatioPicker
+            value={data.aspectRatio}
+            options={VIDEO_RATIOS}
+            onChange={(aspectRatio) => updateNodeData(id, { aspectRatio })}
+            ariaLabel="视频画幅比例"
+            testId={`video-ratio-${id}`}
+          />
+          <DurationSlider
+            value={Number(data.seconds)}
+            min={Number(VIDEO_SECONDS[0])}
+            max={Number(VIDEO_SECONDS[VIDEO_SECONDS.length - 1])}
+            tickValues={[4, 6, 8, 10, 12]}
+            onChange={(seconds) =>
+              updateNodeData(id, { seconds: String(seconds) as VideoSeconds })
+            }
+            ariaLabel="视频时长"
+            testId={`video-seconds-${id}`}
+            valueTestId={`video-seconds-value-${id}`}
+          />
           <div className="flex items-center justify-between text-[10px] text-sand-500">
             <span>720P · {data.seconds} 秒</span>
             <span className="font-mono">{VIDEO_OUTPUT_SIZES[data.aspectRatio]} px</span>

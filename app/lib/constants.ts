@@ -39,11 +39,11 @@ export const IMAGE_RATIOS = [
 export type ImageRatio = (typeof IMAGE_RATIOS)[number];
 
 export const VIDEO_RATIOS = [
-  "16:9",
   "9:16",
+  "3:4",
   "1:1",
   "4:3",
-  "3:4",
+  "16:9",
   "21:9",
 ] as const;
 export type VideoRatio = (typeof VIDEO_RATIOS)[number];

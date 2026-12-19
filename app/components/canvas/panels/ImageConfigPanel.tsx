@@ -6,15 +6,13 @@ import {
   IMAGE_RATIOS,
   IMAGE_SIZES,
   MODELS,
-  type ImageRatio,
-  type ImageSize,
 } from "../../../lib/constants";
 import { getIncomingInfo, getIncomingSources, getUpstreamMentionIds } from "../../../lib/graph";
 import { resolvePromptMentions, type MentionCandidate } from "../../../lib/mentions";
 import { buildImageGenerationInput } from "../../../lib/request-inputs";
 import { copyText, cx, formatElapsed, truncate } from "../../../lib/utils";
 import { useToast } from "../../../context/ToastContext";
-import { Select } from "../../ui/Select";
+import { RatioPicker, SegmentedChoice } from "./ChoiceControls";
 import { useCanvasActions, useCanvasGraph } from "../CanvasActionsContext";
 import { PromptTextarea } from "../PromptTextarea";
 import { CountBadge, NodeError } from "../nodes/NodeShell";
@@ -139,36 +137,27 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
         extraCandidates={pictureMentionCandidates}
       />
 
-      <div className="flex items-center gap-2">
-        <Select
-          wrapperClassName="flex-1"
-          aria-label="图片尺寸档位"
-          data-testid={`image-size-${id}`}
-          value={data.size}
-          onChange={(event) => updateNodeData(id, { size: event.target.value as ImageSize })}
-        >
-          {IMAGE_SIZES.map((size) => (
-            <option key={size} value={size}>
-              {size} 档位
-            </option>
-          ))}
-        </Select>
-        <Select
-          wrapperClassName="flex-1"
-          aria-label="图片宽高比"
-          data-testid={`image-ratio-${id}`}
+      <div className="space-y-2.5">
+        <RatioPicker
           value={data.ratio}
-          onChange={(event) => updateNodeData(id, { ratio: event.target.value as ImageRatio })}
-        >
-          {IMAGE_RATIOS.map((ratio) => (
-            <option key={ratio} value={ratio}>
-              比例 {ratio}
-            </option>
-          ))}
-        </Select>
-        <span className="shrink-0 font-mono text-[10px] text-sand-500" title="该档位与比例对应的输出像素">
-          {outputSize}
-        </span>
+          options={IMAGE_RATIOS}
+          onChange={(ratio) => updateNodeData(id, { ratio })}
+          ariaLabel="图片宽高比"
+          testId={`image-ratio-${id}`}
+        />
+        <SegmentedChoice
+          label="分辨率"
+          headerRight={
+            <span className="font-mono text-[10px] text-sand-500" title="该档位与比例对应的输出像素">
+              {outputSize}
+            </span>
+          }
+          value={data.size}
+          options={IMAGE_SIZES}
+          onChange={(size) => updateNodeData(id, { size })}
+          ariaLabel="图片分辨率档位"
+          testId={`image-size-${id}`}
+        />
       </div>
 
       {incoming.images.some((item) => !item.isPublic) && (
