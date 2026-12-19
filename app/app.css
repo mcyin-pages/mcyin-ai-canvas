@@ -1035,11 +1035,11 @@ html[data-theme="light"] .mcyin-video-skin .video-controls-center-play {
 .mcyin-video-skin .mcyin-loop-button {
   order: -1;
 }
-.mcyin-video-skin .mcyin-loop-button[data-loop="true"] {
+.mcyin-video-skin .mcyin-loop-button[data-loop] {
   background-color: var(--media-primary);
   color: var(--media-primary-foreground);
 }
-.mcyin-video-skin .mcyin-loop-button[data-loop="true"]:hover {
+.mcyin-video-skin .mcyin-loop-button[data-loop]:hover {
   background-color: var(--media-primary);
   color: var(--media-primary-foreground);
 }
