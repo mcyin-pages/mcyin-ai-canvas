@@ -37,8 +37,8 @@ function HeroCanvasMock() {
   return (
     <div className="relative mx-auto w-full max-w-[580px]">
       <div className="absolute -inset-12 bg-amber-glow blur-2xl" aria-hidden="true" />
-      <div className="relative rounded-[28px] border border-ink-700/80 bg-ink-900/85 p-2.5 shadow-[0_45px_110px_-42px_rgba(0,0,0,0.95),0_0_0_1px_rgba(250,213,81,0.06)] backdrop-blur-xl">
-        <div className="relative aspect-[1.18/1] w-full overflow-hidden rounded-[20px] border border-white/[0.05] bg-[#0d0b0c] dot-grid-bg">
+      <div className="hero-mock-shell relative rounded-[28px] border border-ink-700/80 bg-ink-900/85 p-2.5 shadow-[0_45px_110px_-42px_rgba(0,0,0,0.95),0_0_0_1px_rgba(250,213,81,0.06)] backdrop-blur-xl">
+        <div className="hero-mock-canvas relative aspect-[1.18/1] w-full overflow-hidden rounded-[20px] border dot-grid-bg">
           {/* Window header */}
           <div className="absolute inset-x-0 top-0 z-20 flex h-10 items-center justify-between border-b border-ink-700/60 bg-ink-900/95 px-3.5 backdrop-blur-md">
             <div className="flex items-center gap-1.5">
@@ -63,8 +63,8 @@ function HeroCanvasMock() {
           >
             <defs>
               <linearGradient id="hero-edge" x1="0" y1="0" x2="1" y2="0">
-                <stop stopColor="#FAD551" />
-                <stop offset="1" stopColor="#DA8353" />
+                <stop offset="0" className="hero-mock-edge-start" stopColor="#FAD551" />
+                <stop offset="1" className="hero-mock-edge-end" stopColor="#DA8353" />
               </linearGradient>
             </defs>
             <path d="M214 123 C 252 123, 266 93, 304 93" stroke="url(#hero-edge)" strokeWidth="1.8" strokeOpacity="0.85" />
@@ -75,14 +75,14 @@ function HeroCanvasMock() {
               strokeDasharray="4 4"
               className="animate-[dash_1.5s_linear_infinite]"
             />
-            <circle cx="214" cy="123" r="3.5" fill="#FAD551" stroke="#141111" strokeWidth="1.5" />
-            <circle cx="304" cy="93" r="3.5" fill="#FAD551" stroke="#141111" strokeWidth="1.5" />
-            <circle cx="216" cy="328" r="3.5" fill="#DA8353" stroke="#141111" strokeWidth="1.5" />
-            <circle cx="266" cy="323" r="3.5" fill="#DA8353" stroke="#141111" strokeWidth="1.5" />
+            <circle cx="214" cy="123" r="3.5" fill="#FAD551" className="hero-mock-node" strokeWidth="1.5" />
+            <circle cx="304" cy="93" r="3.5" fill="#FAD551" className="hero-mock-node" strokeWidth="1.5" />
+            <circle cx="216" cy="328" r="3.5" fill="#DA8353" className="hero-mock-node" strokeWidth="1.5" />
+            <circle cx="266" cy="323" r="3.5" fill="#DA8353" className="hero-mock-node" strokeWidth="1.5" />
           </svg>
 
           {/* Note card */}
-          <div className="absolute left-[5%] top-[12.5%] w-[36%] rounded-xl border border-ink-600/80 bg-ink-850/95 p-2.5 shadow-[0_16px_36px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md">
+          <div className="hero-mock-card absolute left-[5%] top-[12.5%] w-[36%] rounded-xl border border-ink-600/80 bg-ink-850/95 p-2.5 shadow-[0_16px_36px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md">
             <div className="flex items-center gap-1.5">
               <span className="flex h-5 w-5 items-center justify-center rounded-md border border-brand-300/25 bg-brand-300/10 text-brand-300">
                 <Sparkles size={10} />
@@ -101,7 +101,7 @@ function HeroCanvasMock() {
           </div>
 
           {/* Text card */}
-          <div className="absolute right-[5%] top-[8.5%] w-[37%] rounded-xl border border-ink-600/80 bg-ink-850/95 p-2.5 shadow-[0_16px_36px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md">
+          <div className="hero-mock-card absolute right-[5%] top-[8.5%] w-[37%] rounded-xl border border-ink-600/80 bg-ink-850/95 p-2.5 shadow-[0_16px_36px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md">
             <div className="flex items-center gap-1.5">
               <span className="flex h-5 w-5 items-center justify-center rounded-md border border-sky-300/25 bg-sky-300/10 text-sky-200">
                 <Type size={10} />
@@ -121,7 +121,7 @@ function HeroCanvasMock() {
           </div>
 
           {/* Image card */}
-          <div className="absolute bottom-[7%] left-[5.5%] w-[37%] rounded-xl border border-ink-600/80 bg-ink-850/95 p-2 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md">
+          <div className="hero-mock-card absolute bottom-[7%] left-[5.5%] w-[37%] rounded-xl border border-ink-600/80 bg-ink-850/95 p-2 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md">
             <div className="overflow-hidden rounded-lg border border-ink-700 bg-[#0a0809]">
               <svg viewBox="0 0 200 112" className="block h-auto w-full" aria-hidden="true">
                 <defs>
@@ -158,7 +158,7 @@ function HeroCanvasMock() {
           </div>
 
           {/* Video card */}
-          <div className="absolute bottom-[6.5%] right-[4.5%] w-[44%] rounded-xl border border-ink-600/80 bg-ink-850/95 p-2 shadow-[0_20px_44px_-18px_rgba(0,0,0,0.95)] backdrop-blur-md" style={{ animation: "float 7s ease-in-out infinite" }}>
+          <div className="hero-mock-card absolute bottom-[6.5%] right-[4.5%] w-[44%] rounded-xl border border-ink-600/80 bg-ink-850/95 p-2 shadow-[0_20px_44px_-18px_rgba(0,0,0,0.95)] backdrop-blur-md" style={{ animation: "float 7s ease-in-out infinite" }}>
             <div className="relative overflow-hidden rounded-lg border border-ink-700 bg-[linear-gradient(145deg,#231712,#0b090a_70%)]">
               <div className="flex aspect-[16/9] items-center justify-center">
                 <span className="flex h-10 w-10 items-center justify-center rounded-full border border-brand-200/50 bg-brand-300 text-ink-950 shadow-[0_0_28px_rgba(250,213,81,0.4)]">
@@ -186,11 +186,11 @@ function HeroCanvasMock() {
       </div>
 
       {/* Floating accent chips */}
-      <div className="absolute -left-4 bottom-0 hidden items-center gap-2 rounded-xl border border-ink-600/80 bg-ink-850/95 px-3 py-2 text-[11px] text-sand-200 shadow-xl backdrop-blur-xl sm:flex">
+      <div className="hero-mock-chip absolute -left-4 bottom-0 hidden items-center gap-2 rounded-xl border border-ink-600/80 bg-ink-850/95 px-3 py-2 text-[11px] text-sand-200 shadow-xl backdrop-blur-xl sm:flex">
         <Unplug size={13} className="text-brand-300" />
         点击连线即可断开
       </div>
-      <div className="absolute -right-3 -top-4 hidden items-center gap-2 rounded-xl border border-ink-600/80 bg-ink-850/95 px-3 py-2 text-[11px] text-sand-200 shadow-xl backdrop-blur-xl sm:flex">
+      <div className="hero-mock-chip absolute -right-3 -top-4 hidden items-center gap-2 rounded-xl border border-ink-600/80 bg-ink-850/95 px-3 py-2 text-[11px] text-sand-200 shadow-xl backdrop-blur-xl sm:flex">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
         密钥仅保存在本机
       </div>

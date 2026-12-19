@@ -59,9 +59,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               data-testid={`toast-${item.kind}`}
               className={cx(
                 "toast-enter pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm shadow-2xl backdrop-blur-xl",
-                item.kind === "success" && "border-emerald-400/25 bg-[#14201a]/95 text-emerald-50",
-                item.kind === "error" && "border-red-400/30 bg-[#241416]/95 text-red-50",
-                item.kind === "info" && "border-brand-300/25 bg-ink-850/95 text-sand-100",
+                item.kind === "success" && "toast-item toast-item-success border-emerald-400/25 bg-[#14201a]/95 text-emerald-50",
+                item.kind === "error" && "toast-item toast-item-error border-red-400/30 bg-[#241416]/95 text-red-50",
+                item.kind === "info" && "toast-item border-brand-300/25 bg-ink-850/95 text-sand-100",
               )}
             >
               <Icon
@@ -76,7 +76,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <span className="min-w-0 flex-1 leading-relaxed">{item.message}</span>
               <button
                 type="button"
-                className="nodrag rounded-md p-0.5 text-white/45 transition hover:bg-white/10 hover:text-white"
+                className="toast-close nodrag rounded-md p-0.5 transition"
                 onClick={() => dismiss(item.id)}
                 aria-label="关闭提示"
               >
