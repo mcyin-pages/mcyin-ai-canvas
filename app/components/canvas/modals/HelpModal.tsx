@@ -51,7 +51,7 @@ export function HelpModal({ open, onClose }: { open: boolean; onClose: () => voi
             <li>图片节点 → 自动成为下游图片节点的参考图（图生图 / 多图合成）。</li>
             <li>图片节点 → 自动成为下游首尾帧 / 参考视频的公开图片素材。</li>
             <li>组作为连线起点时，会把组内所有成员节点作为上游输入。</li>
-            <li>在提示词输入框输入 @ 可引用上游节点：便签 / 文本内容内联注入，图片作为参考图，分组聚合组内成员；图片、文本节点会把参考图片列为 <code className="font-mono text-[10px] text-brand-200">&lt;Picture N&gt;</code> 候选，视频节点还会把参考素材（含填写的图片 / 音频 URL）列为候选，插入 <code className="font-mono text-[10px] text-brand-200">&lt;Picture N&gt;</code> / <code className="font-mono text-[10px] text-brand-200">&lt;Audio N&gt;</code>，上游文本与便签同样可选。视频参考图片会按提交顺序合并显示：上游连线图片在前，填写的 URL 图片排在后面，并随输入自动更新编号。</li>
+            <li>在提示词输入框输入 @ 可引用上游节点：便签 / 文本内容内联注入，图片作为参考图，分组聚合组内成员；图片、文本节点会把参考图片列为 <code className="font-mono text-[10px] text-brand-200">&lt;Picture N&gt;</code> 候选（图片节点自身有图时，当前主图固定为第一张 <code className="font-mono text-[10px] text-brand-200">&lt;Picture 1&gt;</code>，其后才是连线图片与额外引用），视频节点还会把参考素材（含填写的图片 / 音频 URL）列为候选，插入 <code className="font-mono text-[10px] text-brand-200">&lt;Picture N&gt;</code> / <code className="font-mono text-[10px] text-brand-200">&lt;Audio N&gt;</code>，上游文本与便签同样可选。视频参考图片会按提交顺序合并显示：上游连线图片在前，填写的 URL 图片排在后面，并随输入自动更新编号。</li>
             <li>本地 Data URI 图片可用于文 / 图接口，但视频接口只接受公网 http(s) 地址。</li>
           </ul>
         </section>

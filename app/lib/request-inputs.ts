@@ -6,6 +6,40 @@ import { parseUrlLines } from "./utils";
 
 /** Shared input builders so the request preview always matches what generation sends. */
 
+/**
+ * Reference images contributed by the image node itself. The current primary
+ * image is always first (so it becomes <Picture 1>); the original uploaded
+ * base image follows when it is different so inline editing keeps working.
+ */
+export function getImageNodeSelfReferenceUrls(data: ImageNodeData): string[] {
+  const urls: string[] = [];
+  const mainUrl =
+    data.imageUrl?.trim() ||
+    (data.images?.find((slot) => slot.id === data.primaryImageId) ?? data.images?.[0])?.url?.trim() ||
+    "";
+  if (mainUrl) urls.push(mainUrl);
+  const uploadedUrl = data.uploadedUrl?.trim();
+  if (uploadedUrl && !urls.includes(uploadedUrl)) urls.push(uploadedUrl);
+  return urls;
+}
+
+/** Ordered image references for an image node: self primary, uploaded base, upstream, mentions. */
+export function collectImageReferenceUrls(
+  data: ImageNodeData,
+  incomingImageUrls: string[] = [],
+  extraUrls: string[] = [],
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of [...getImageNodeSelfReferenceUrls(data), ...incomingImageUrls, ...extraUrls]) {
+    const url = raw?.trim();
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    result.push(url);
+  }
+  return result;
+}
+
 export function buildTextGenerationInput(
   nodeId: string,
   nodes: CanvasNode[],
@@ -44,14 +78,10 @@ export function buildImageGenerationInput(
   } else if (contexts.length > 0) {
     prompt = contexts.join("\n\n");
   }
-  const refImages = Array.from(
-    new Set(
-      [
-        data.uploadedUrl,
-        ...incoming.imageUrls,
-        ...mentions.extraImages.map((item) => item.url),
-      ].filter((value): value is string => Boolean(value)),
-    ),
+  const refImages = collectImageReferenceUrls(
+    data,
+    incoming.imageUrls,
+    mentions.extraImages.map((item) => item.url),
   );
   return { prompt, size: data.size, ratio: data.ratio, refImages };
 }

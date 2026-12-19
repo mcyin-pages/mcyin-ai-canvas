@@ -9,7 +9,11 @@ import {
 } from "../../../lib/constants";
 import { getIncomingInfo, getIncomingSources, getUpstreamMentionIds } from "../../../lib/graph";
 import { resolvePromptMentions, type MentionCandidate } from "../../../lib/mentions";
-import { buildImageGenerationInput } from "../../../lib/request-inputs";
+import {
+  buildImageGenerationInput,
+  collectImageReferenceUrls,
+  getImageNodeSelfReferenceUrls,
+} from "../../../lib/request-inputs";
 import { copyText, cx, formatElapsed, truncate } from "../../../lib/utils";
 import { useToast } from "../../../context/ToastContext";
 import { RatioPicker, SegmentedChoice } from "./ChoiceControls";
@@ -46,26 +50,28 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  const refs = useMemo(() => {
-    const mentionUrls = mentions.extraImages.map((item) => item.url);
-    return Array.from(
-      new Set(
-        [data.uploadedUrl, ...incoming.imageUrls, ...mentionUrls].filter(
-          (value): value is string => Boolean(value),
-        ),
+  const selfRefs = useMemo(() => getImageNodeSelfReferenceUrls(data), [data]);
+  const mainImageUrl = selfRefs[0] ?? "";
+  const refs = useMemo(
+    () =>
+      collectImageReferenceUrls(
+        data,
+        incoming.imageUrls,
+        mentions.extraImages.map((item) => item.url),
       ),
-    );
-  }, [data.uploadedUrl, incoming.imageUrls, mentions.extraImages]);
+    [data, incoming.imageUrls, mentions.extraImages],
+  );
   // Reference images become `@` candidates as <Picture N>, matching the order
-  // sent to the image API (uploaded base image, connected images, mentions).
+  // sent to the image API (self primary image, original upload, upstream images, mentions).
   const pictureMentionCandidates = useMemo<MentionCandidate[]>(
     () =>
       refs.map((url, index) => {
         const pictureNumber = index + 1;
+        const fromMain = mainImageUrl === url;
         const fromUpload = data.uploadedUrl === url;
         return {
           id: `image-reference-${index}`,
-          title: `参考图片 ${pictureNumber}${fromUpload ? "（底图）" : ""}`,
+          title: `参考图片 ${pictureNumber}${fromMain ? "（主图）" : fromUpload ? "（底图）" : ""}`,
           kind: "picture",
           subtitle: `<Picture ${pictureNumber}> · ${
             url.startsWith("data:") ? "本地图片" : truncate(url.replace(/^https?:\/\//, ""), 42)
@@ -74,7 +80,7 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
           previewUrl: url,
         };
       }),
-    [refs, data.uploadedUrl],
+    [refs, mainImageUrl, data.uploadedUrl],
   );
   const usingUpstreamText = !data.prompt.trim() && incoming.contextTexts.length > 0;
   const outputSize = IMAGE_OUTPUT_SIZES[data.ratio]?.[data.size] ?? "";
@@ -114,7 +120,7 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
         <div className="flex flex-wrap items-center gap-1.5">
           {refs.length > 0 && (
             <CountBadge>
-              参考 {refs.length} 张{data.uploadedUrl ? " · 含底图" : ""}
+              参考 {refs.length} 张{mainImageUrl ? " · 含主图" : data.uploadedUrl ? " · 含底图" : ""}
             </CountBadge>
           )}
           {usingUpstreamText && <CountBadge>使用连线文本作为描述</CountBadge>}
@@ -123,13 +129,38 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
         </div>
       </div>
 
+      {mainImageUrl && (
+        <div
+          data-testid={`self-picture-${id}`}
+          className="flex items-center gap-2 rounded-lg border border-brand-300/25 bg-brand-300/[0.05] px-2 py-1.5"
+        >
+          <span className="h-8 w-8 shrink-0 overflow-hidden rounded-md border border-ink-600 bg-ink-950">
+            <img src={mainImageUrl} alt="自身主图" className="h-full w-full object-cover" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span
+                data-testid={`self-picture-token-${id}`}
+                className="shrink-0 rounded-md border border-brand-300/30 bg-brand-300/10 px-1 py-px font-mono text-[9px] font-medium text-brand-200"
+              >
+                &lt;Picture 1&gt;
+              </span>
+              <span className="truncate text-[10.5px] font-medium text-sand-200">自身主图</span>
+            </span>
+            <span className="mt-0.5 block truncate text-[10px] text-sand-500">
+              当前节点主图优先作为第一张参考图
+            </span>
+          </span>
+        </div>
+      )}
+
       <UpstreamList targetId={id} sources={sources} pictureUrls={refs} />
 
       <PromptTextarea
         nodeId={id}
         value={data.prompt}
         onChange={(value) => updateNodeData(id, { prompt: value })}
-        placeholder="描述画面主体、场景、风格、光线与构图；输入 @ 可引用参考图片 <Picture N> 或上游节点，留空时使用连线文本。"
+        placeholder="描述画面主体、场景、风格、光线与构图；输入 @ 可引用自身主图 <Picture 1>、参考图片或上游节点，留空时使用连线文本。"
         ariaLabel="图片提示词"
         testId={`image-prompt-${id}`}
         rows={3}
