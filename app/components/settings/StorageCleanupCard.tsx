@@ -11,9 +11,7 @@ export function StorageCleanupCard(props: {
   cleanableBytes: number;
   estimateBytes: number | null;
   cleaning: boolean;
-  resetting: boolean;
   onCleanup: () => void;
-  onReset: () => void;
 }) {
   const { breakdown } = props;
   const activeBytes = breakdown ? breakdown.projectBytes + breakdown.assetBytes + breakdown.fallbackBytes : 0;
@@ -69,7 +67,7 @@ export function StorageCleanupCard(props: {
                       : "当前没有可清理的冗余数据。"}
               </p>
               <p className="mt-1.5 text-[11px] leading-relaxed text-sand-500">
-                「浏览器存储占用估算」由浏览器统计，包含正在使用的画布、素材及数据库开销，不等同于可清理空间。如需释放使用中的画布，请到「我的画布」删除画布，或使用下方「清空全部画布」。
+                「浏览器存储占用估算」由浏览器统计，包含正在使用的画布、素材及数据库开销，不等同于可清理空间。如需释放使用中的画布，请到「我的画布」删除画布，或使用下方「清空全部画布」或「重置本地存储」。
               </p>
             </>
           ) : (
@@ -91,21 +89,6 @@ export function StorageCleanupCard(props: {
             清理可释放空间
           </Button>
         </div>
-      </div>
-      <div className="mt-3 flex flex-col gap-2 border-t border-ink-700/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-[11px] leading-relaxed text-sand-500">
-          若清空画布后占用仍偏高，可重置本地存储：删除全部画布、素材与本地缓存，并重建 IndexedDB 数据库以释放底层占用。API Key 与主题设置会保留。
-        </p>
-        <Button
-          variant="danger"
-          size="sm"
-          loading={props.resetting}
-          disabled={props.analyzing || props.cleaning}
-          onClick={props.onReset}
-          data-testid="settings-reset-storage"
-        >
-          重置本地存储
-        </Button>
       </div>
     </div>
   );

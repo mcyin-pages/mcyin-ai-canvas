@@ -410,9 +410,7 @@ export default function SettingsPage() {
                     cleanableBytes={cleanableBytes}
                     estimateBytes={storageUsageBytes}
                     cleaning={cleaning}
-                    resetting={resetting}
                     onCleanup={() => setConfirmCleanup(true)}
-                    onReset={() => setConfirmReset(true)}
                   />
 
                   <div className="mt-4 flex flex-col gap-3 rounded-xl border border-red-400/15 bg-red-500/[0.04] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -429,6 +427,28 @@ export default function SettingsPage() {
                       data-testid="settings-clear-projects"
                     >
                       清空全部画布
+                    </Button>
+                  </div>
+
+                  <div
+                    className="mt-4 flex flex-col gap-3 rounded-xl border border-red-400/15 bg-red-500/[0.04] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    data-testid="settings-reset-storage-panel"
+                  >
+                    <div>
+                      <div className="text-[12.5px] font-medium text-sand-100">重置本地存储</div>
+                      <p className="mt-0.5 text-[11.5px] leading-relaxed text-sand-500">
+                        删除全部画布、素材与本地缓存并重建 IndexedDB 数据库，彻底释放剩余占用；API Key 与主题设置会保留。
+                      </p>
+                    </div>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      loading={resetting}
+                      disabled={cleaning}
+                      onClick={() => setConfirmReset(true)}
+                      data-testid="settings-reset-storage"
+                    >
+                      重置本地存储
                     </Button>
                   </div>
                 </div>
