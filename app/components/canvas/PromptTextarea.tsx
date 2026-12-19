@@ -31,6 +31,7 @@ export function PromptTextarea({
   testId,
   rows = 3,
   allowMediaMentions = true,
+  allowedKinds,
   extraCandidates,
 }: {
   nodeId: string;
@@ -42,6 +43,8 @@ export function PromptTextarea({
   rows?: number;
   /** When false, image/group mentions are hidden (e.g. video keyframe mode). */
   allowMediaMentions?: boolean;
+  /** Restrict which upstream node kinds appear as candidates (defaults to all node kinds). */
+  allowedKinds?: MentionCandidate["kind"][];
   /** Extra raw-token candidates (e.g. video reference <Picture N> / <Audio N>). */
   extraCandidates?: MentionCandidate[];
 }) {
@@ -58,6 +61,7 @@ export function PromptTextarea({
       if (node.id === nodeId) return;
       const kind = mentionKind(node);
       if (!kind || seen.has(node.id)) return;
+      if (allowedKinds && !allowedKinds.includes(kind)) return;
       if (!allowMediaMentions && (kind === "image" || kind === "group")) return;
       seen.add(node.id);
       list.push({
@@ -90,18 +94,8 @@ export function PromptTextarea({
         pushNode(source.node, source.title);
       }
     }
-    // `@` lists all eligible nodes on the canvas, not only connected upstream ones.
-    for (const node of nodes) {
-      if (node.type === "group") {
-        if (!allowMediaMentions) continue;
-        pushNode(node);
-        pushGroupMembers(node.id);
-      } else {
-        pushNode(node);
-      }
-    }
     return list;
-  }, [nodes, edges, nodeId, allowMediaMentions, extraCandidates]);
+  }, [nodes, edges, nodeId, allowMediaMentions, allowedKinds, extraCandidates]);
 
   const filtered = useMemo(() => {
     if (!trigger) return [];
@@ -258,7 +252,7 @@ export function PromptTextarea({
         </div>
       )}
       {candidates.length > 0 && (
-        <p className="mt-1 text-[10px] text-sand-500">输入 @ 可选择所有候选节点与参考素材</p>
+        <p className="mt-1 text-[10px] text-sand-500">输入 @ 可引用上游节点或参考素材</p>
       )}
     </div>
   );

@@ -133,37 +133,44 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
     }
   }, [data.mode, data.refImageUrlInput, data.refAudioUrlsInput, connectedImages, incoming.imageUrls]);
 
-  // Explicit reference URLs typed into the panel join the `@` candidate menu so
-  // they can be inserted into the prompt as <Picture N> / <Audio N> tokens.
+  // Reference materials become `@` candidates so they can be inserted into the
+  // prompt as <Picture N> / <Audio N> tokens. Picture numbering matches the
+  // resolved reference list (explicit URLs first, then connected public images).
   const urlMentionCandidates = useMemo<MentionCandidate[]>(() => {
     if (data.mode === "keyframe") return [];
     const explicitImages = parseUrlLines(data.refImageUrlInput);
     const explicitAudios = parseUrlLines(data.refAudioUrlsInput);
     const list: MentionCandidate[] = [];
-    for (let index = 0; index < explicitImages.length; index += 1) {
-      const url = explicitImages[index];
-      const inPreview = referencePreview.images.indexOf(url) + 1;
-      const pictureNumber = inPreview > 0 ? inPreview : index + 1;
+    for (let index = 0; index < referencePreview.images.length; index += 1) {
+      const url = referencePreview.images[index];
+      const pictureNumber = index + 1;
+      const fromUrl = explicitImages.includes(url);
       list.push({
-        id: `reference-image-url-${index}`,
-        title: `参考图片 ${pictureNumber}（URL）`,
+        id: `reference-image-${index}`,
+        title: `参考图片 ${pictureNumber}（${fromUrl ? "URL" : "连线"}）`,
         kind: "picture",
         subtitle: `<Picture ${pictureNumber}> · ${truncate(url.replace(/^https?:\/\//, ""), 42)}`,
         insertText: `<Picture ${pictureNumber}>`,
       });
     }
-    for (let index = 0; index < explicitAudios.length; index += 1) {
-      const url = explicitAudios[index];
+    for (let index = 0; index < referencePreview.audios.length; index += 1) {
+      const url = referencePreview.audios[index];
       list.push({
-        id: `reference-audio-url-${index}`,
-        title: `参考音频 ${index + 1}（URL）`,
+        id: `reference-audio-${index}`,
+        title: `参考音频 ${index + 1}（${explicitAudios.includes(url) ? "URL" : "连线"}）`,
         kind: "audio",
         subtitle: `<Audio ${index + 1}> · ${truncate(url.replace(/^https?:\/\//, ""), 42)}`,
         insertText: `<Audio ${index + 1}>`,
       });
     }
     return list;
-  }, [data.mode, data.refImageUrlInput, data.refAudioUrlsInput, referencePreview.images]);
+  }, [
+    data.mode,
+    data.refImageUrlInput,
+    data.refAudioUrlsInput,
+    referencePreview.images,
+    referencePreview.audios,
+  ]);
 
   function switchMode(mode: VideoMode) {
     if (mode === data.mode) return;
@@ -244,12 +251,13 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
         placeholder={
           data.mode === "keyframe"
             ? `${PROMPT_PLACEHOLDERS[data.mode]}（首尾帧模式仅支持 @ 便签 / 文本）`
-            : `${PROMPT_PLACEHOLDERS[data.mode]}（输入 @ 可选择参考素材或画布节点）`
+            : `${PROMPT_PLACEHOLDERS[data.mode]}（输入 @ 可引用参考素材或上游节点）`
         }
         ariaLabel="视频提示词"
         testId={`video-prompt-${id}`}
         rows={3}
         allowMediaMentions={data.mode !== "keyframe"}
+        allowedKinds={["note", "text"]}
         extraCandidates={urlMentionCandidates}
       />
 
