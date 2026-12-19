@@ -17,15 +17,16 @@ import {
   CanvasGraphContext,
   CanvasPanelContext,
   CanvasSettingsContext,
-  type CanvasCommandsValue,
   type UpdateNodeData,
 } from "./CanvasActionsContext";
 import { CanvasContextMenus, type ContextMenuState, type CreateMenuState } from "./CanvasContextMenus";
-import { CanvasEmptyState, CanvasModals, CanvasSidePanelOverlay } from "./CanvasOverlays";
+import { CanvasEmptyState, CanvasModals } from "./CanvasOverlays";
 import { CanvasFlowSurface } from "./CanvasFlowSurface";
 import { CanvasLoadState } from "./CanvasLoadState";
-import { CanvasToolbarLayers, type CanvasToolbarMedia } from "./CanvasToolbarLayers";
+import { CanvasSidePanelHost } from "./CanvasSidePanelHost";
+import { CanvasToolbarLayers } from "./CanvasToolbarLayers";
 import { useCanvasClipboard } from "./hooks/useCanvasClipboard";
+import { useCanvasEditorView } from "./hooks/useCanvasEditorView";
 import { useCanvasGraphActions } from "./hooks/useCanvasGraphActions";
 import { useCanvasNodeCreation } from "./hooks/useCanvasNodeCreation";
 import { useCanvasPointerHandlers } from "./hooks/useCanvasPointerHandlers";
@@ -44,26 +45,14 @@ import type {
   CanvasNode,
   CanvasNodeData,
   CanvasNodeDataPatch,
-  ImageNodeData,
   LightboxPayload,
-  VideoNodeData,
 } from "../../lib/types";
 import { getErrorMessage } from "../../lib/agnes";
-import { createTextNode, defaultTextData } from "../../lib/projects";
-import { getIncomingInfo as computeIncomingInfo } from "../../lib/graph";
-import {
-  canGroupSelectedNodes,
-  canUngroupSelectedNodes,
-  nodeBounds,
-  nodeWidth,
-} from "../../lib/groups";
 import { useCanvasHistory, type GraphSnapshot } from "../../lib/history";
 import { useIsNarrow } from "../../lib/useIsNarrow";
 import { downloadProjectJson } from "../../lib/storage";
-import { canvasGraphViewSignature } from "../../lib/canvas-commands";
 import { CanvasTopBar, CanvasToolPalette } from "./CanvasChrome";
 import { downloadUrl } from "../../lib/utils";
-import type { IncomingInfo } from "../../lib/graph";
 
 export function CanvasEditor({ projectId }: { projectId: string }) {
   return (
@@ -339,21 +328,63 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     toast,
   });
 
-  const selectedNodes = useMemo(() => nodes.filter((node) => node.selected), [nodes]);
-  const selectedIds = useMemo(() => new Set(selectedNodes.map((node) => node.id)), [selectedNodes]);
-  const panelNodeId = useMemo(() => {
-    // In touch multi-select mode tapping nodes toggles selection only — never
-    // pop the configuration drawer mid-selection.
-    if (multiSelectMode) return null;
-    if (selectedNodes.length !== 1) return null;
-    const node = selectedNodes[0];
-    return node.type === "text" || node.type === "image" || node.type === "video" ? node.id : null;
-  }, [multiSelectMode, selectedNodes]);
+  const openLightbox = useCallback((payload: LightboxPayload) => setLightbox(payload), []);
 
-  const getIncoming = useCallback(
-    (nodeId: string): IncomingInfo => computeIncomingInfo(nodesRef.current, edgesRef.current, nodeId),
-    [],
-  );
+  const {
+    selectedNodes,
+    selectedIds,
+    panelNodeId,
+    commandsValue,
+    graphValue,
+    effectiveTool,
+    singleSelected,
+    toolbarNode,
+    toolbarPosition,
+    toolbarMedia,
+    selectionBounds,
+    infoNode,
+    canGroup,
+    canUngroup,
+    hasDeletableSelection,
+    openNodeInfo,
+  } = useCanvasEditorView({
+    nodes,
+    edges,
+    nodesRef,
+    edgesRef,
+    tool,
+    spaceHeld,
+    ctrlHeld,
+    multiSelectMode,
+    isNarrowScreen,
+    isDragging,
+    hoveredNodeId,
+    viewportLive,
+    infoNodeId,
+    setInfoNodeId,
+    setPreviewNodeId,
+    updateNodeData,
+    deleteNode,
+    deleteNodes,
+    clearSelection,
+    duplicateNode,
+    deleteEdge,
+    runTextNode,
+    runImageNode,
+    runVideoNode,
+    cancelNodeRun,
+    retryNode,
+    uploadIntoImageNode,
+    addNode,
+    addUploadedImage,
+    openLightbox,
+    renameNode,
+    focusNode,
+    updateSettings,
+    moveIncomingEdge,
+    beginGesture,
+    endGesture,
+  });
 
   /* ------------------------------- View actions ---------------------------- */
   function handleExport() {
@@ -383,8 +414,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     setAppearanceOpen(false);
     toast("画布已清空。", "info");
   }, [abortAll, toast]);
-
-  const openLightbox = useCallback((payload: LightboxPayload) => setLightbox(payload), []);
 
   /* -------------------------------- Keyboard ------------------------------- */
   useCanvasKeyboard({
@@ -423,75 +452,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     }
   }, [infoNodeId, previewNodeId, nodes]);
 
-  /* ------------------------------- Context data ---------------------------- */
-  const openNodeInfo = useCallback((id: string) => setInfoNodeId(id), []);
-  const openRequestPreview = useCallback((id: string) => setPreviewNodeId(id), []);
-
-  // Consumers (prompt token validation, panel upstream lists, group counts) only
-  // care about graph data/topology, never selection or drag positions. Keeping
-  // this snapshot stable avoids invalidating them on every pointer move.
-  const graphSignature = canvasGraphViewSignature(nodes, edges);
-  const graphValue = useMemo(
-    () => ({ nodes, edges }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed by content signature
-    [graphSignature],
-  );
-
-  const commandsValue = useMemo<CanvasCommandsValue>(
-    () => ({
-      updateNodeData,
-      deleteNode,
-      deleteNodes,
-      clearSelection,
-      duplicateNode,
-      deleteEdge,
-      runTextNode,
-      runImageNode,
-      runVideoNode,
-      cancelNodeRun,
-      retryNode,
-      uploadIntoImageNode,
-      addNode,
-      addUploadedImage,
-      openLightbox,
-      getIncomingInfo: getIncoming,
-      renameNode,
-      focusNode,
-      openNodeInfo,
-      openRequestPreview,
-      beginHistoryGesture: beginGesture,
-      endHistoryGesture: endGesture,
-      updateSettings,
-      moveIncomingEdge,
-    }),
-    [
-      updateNodeData,
-      deleteNode,
-      deleteNodes,
-      clearSelection,
-      duplicateNode,
-      deleteEdge,
-      runTextNode,
-      runImageNode,
-      runVideoNode,
-      cancelNodeRun,
-      retryNode,
-      uploadIntoImageNode,
-      addNode,
-      addUploadedImage,
-      openLightbox,
-      getIncoming,
-      renameNode,
-      focusNode,
-      openNodeInfo,
-      openRequestPreview,
-      beginGesture,
-      endGesture,
-      updateSettings,
-      moveIncomingEdge,
-    ],
-  );
-
   /* -------------------------------- Render --------------------------------- */
   if (loadState === "loading" || loadState === "missing" || loadState === "error") {
     return (
@@ -516,84 +476,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     ? new Date(lastSavedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
     : "";
 
-  // On narrow screens the desktop select/box tool cannot marquee-select with
-  // touch (and touch drags would just pan), so selection on mobile is the
-  // tap-to-toggle multi-select mode instead. The canvas always pans there and
-  // node taps are handled by the multi-select pointer handlers below.
-  const effectiveTool = isNarrowScreen
-    ? "pan"
-    : multiSelectMode
-      ? "pan"
-      : spaceHeld || ctrlHeld
-        ? tool === "select"
-          ? "pan"
-          : "select"
-        : tool;
-
-  const hoveredNode = hoveredNodeId
-    ? nodes.find((node) => node.id === hoveredNodeId) ?? null
-    : null;
-  const singleSelected = selectedNodes.length === 1 ? selectedNodes[0] : null;
-  // Touch screens have no real hover: a tap can leave `hoveredNodeId` stuck, which
-  // would pin the hover toolbar on screen after the node is dismissed. On narrow
-  // screens only show the toolbar for the single selected node (and never while
-  // multi-selecting, where the selection toolbar takes over).
-  const toolbarNode =
-    isDragging || multiSelectMode
-      ? null
-      : isNarrowScreen
-        ? singleSelected
-        : hoveredNode ?? singleSelected;
-  const toolbarPosition = toolbarNode
-    ? {
-        left: viewportLive.x + (toolbarNode.position.x + nodeWidth(toolbarNode) / 2) * viewportLive.zoom,
-        top: viewportLive.y + toolbarNode.position.y * viewportLive.zoom - 12,
-      }
-    : null;
-  const toolbarMedia: CanvasToolbarMedia = (() => {
-    if (!toolbarNode) return null;
-    if (toolbarNode.type === "image") {
-      const data = toolbarNode.data as ImageNodeData;
-      return data.imageUrl
-        ? {
-            type: "image" as const,
-            url: data.imageUrl,
-            title: data.prompt || "图片预览",
-            filename: `mcyin-image-${toolbarNode.id}.png`,
-          }
-        : null;
-    }
-    if (toolbarNode.type === "video") {
-      const data = toolbarNode.data as VideoNodeData;
-      return data.videoUrl
-        ? {
-            type: "video" as const,
-            url: data.videoUrl,
-            title: data.prompt || "视频预览",
-            filename: `mcyin-video-${toolbarNode.id}.mp4`,
-          }
-        : null;
-    }
-    return null;
-  })();
-
-  const selectionBounds =
-    selectedNodes.length >= 2 && !isDragging
-      ? (() => {
-          const bounds = nodeBounds(selectedNodes);
-          return {
-            left: viewportLive.x + ((bounds.left + bounds.right) / 2) * viewportLive.zoom,
-            top: viewportLive.y + bounds.top * viewportLive.zoom - 14,
-          };
-        })()
-      : null;
-
-  const infoNode = infoNodeId ? nodes.find((node) => node.id === infoNodeId) ?? null : null;
-
-  const canGroup = canGroupSelectedNodes(selectedIds, nodes);
-  const canUngroup = canUngroupSelectedNodes(selectedIds, nodes);
-  const hasDeletableSelection = selectedNodes.length > 0 || edges.some((edge) => edge.selected);
-
   return (
     <CanvasCommandsContext.Provider value={commandsValue}>
       <CanvasSettingsContext.Provider value={settings}>
@@ -604,36 +486,18 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
         data-testid="canvas-page"
         onContextMenuCapture={handleCanvasContextMenuCapture}
       >
-        {sidePanelOpen && (
-          <CanvasSidePanelOverlay
-            nodes={nodes}
-            onClose={() => setSidePanelOpen(false)}
-            onAddNode={(kind) => {
-              addNode(kind);
-              // On mobile the side panel is a full-height drawer that covers
-              // the canvas, so dismiss it after creating a node.
-              if (isNarrowScreen) setSidePanelOpen(false);
-            }}
-            onAddImage={(dataUrl) => {
-              addUploadedImage(dataUrl);
-              toast("图片素材已添加到画布。", "success");
-              if (isNarrowScreen) setSidePanelOpen(false);
-            }}
-            onFocusNode={(id) => {
-              focusNode(id);
-              if (isNarrowScreen) setSidePanelOpen(false);
-            }}
-            onCreatePromptNode={(prompt) => {
-              const node = createTextNode(findPositionForNewNode("text"), defaultTextData(prompt));
-              setNodes((current) => [
-                ...current.map((item) => ({ ...item, selected: false })),
-                { ...node, selected: true },
-              ]);
-              toast("已创建带提示词的文本节点。", "success");
-              if (isNarrowScreen) setSidePanelOpen(false);
-            }}
-          />
-        )}
+        <CanvasSidePanelHost
+          open={sidePanelOpen}
+          nodes={nodes}
+          isNarrowScreen={isNarrowScreen}
+          onClose={() => setSidePanelOpen(false)}
+          addNode={addNode}
+          addUploadedImage={addUploadedImage}
+          focusNode={focusNode}
+          setNodes={setNodes}
+          toast={toast}
+          findPositionForNewNode={findPositionForNewNode}
+        />
 
         <div
           ref={wrapperRef}
