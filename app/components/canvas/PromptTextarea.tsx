@@ -601,10 +601,10 @@ export function PromptTextarea({
                 </div>
                 <span
                   className={cx(
-                    "shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-medium",
+                    "prompt-token-status shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-medium",
                     hoveredToken.preview.valid
-                      ? "border-emerald-400/35 bg-emerald-400/10 text-emerald-200"
-                      : "border-red-400/35 bg-red-500/10 text-red-200",
+                      ? "prompt-token-status-valid"
+                      : "prompt-token-status-invalid",
                   )}
                 >
                   {hoveredToken.preview.valid ? "生效" : "失效"}
@@ -618,6 +618,9 @@ export function PromptTextarea({
                         src={hoveredToken.preview.imageUrl}
                         alt={hoveredToken.preview.title}
                         className="max-h-[168px] w-full object-contain"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
                       />
                     </div>
                   ) : null}
@@ -631,7 +634,7 @@ export function PromptTextarea({
                   ) : null}
                 </>
               ) : (
-                <p className="mt-2 text-[10.5px] leading-relaxed text-red-200">
+                <p className="prompt-token-invalid-reason mt-2 text-[10.5px] leading-relaxed">
                   {hoveredToken.preview.reason || "该引用当前不会生效。"}
                 </p>
               )}

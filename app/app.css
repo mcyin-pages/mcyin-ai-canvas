@@ -324,6 +324,32 @@ html[data-theme="light"] .prompt-token-invalid {
   box-shadow: 0 0 0 1px #b91c1c;
   color: #991b1b;
 }
+.prompt-token-status-valid {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.1);
+  color: #6ee7b7;
+}
+.prompt-token-status-invalid {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+.prompt-token-invalid-reason {
+  color: #fca5a5;
+}
+html[data-theme="light"] .prompt-token-status-valid {
+  border-color: rgba(5, 150, 105, 0.45);
+  background: rgba(5, 150, 105, 0.12);
+  color: #065f46;
+}
+html[data-theme="light"] .prompt-token-status-invalid {
+  border-color: rgba(185, 28, 28, 0.45);
+  background: rgba(220, 38, 38, 0.1);
+  color: #991b1b;
+}
+html[data-theme="light"] .prompt-token-invalid-reason {
+  color: #991b1b;
+}
 
 .node-input {
   height: 2rem;
