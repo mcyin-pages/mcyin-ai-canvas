@@ -42,6 +42,7 @@ import {
   Map as MapIcon,
   Maximize2,
   Minus,
+  Moon,
   MousePointer2,
   Package,
   Palette,
@@ -51,6 +52,7 @@ import {
   ShieldCheck,
   Sparkles,
   StickyNote,
+  Sun,
   Trash2,
   Type,
   Undo2,
@@ -1951,6 +1953,16 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
                 <GithubMark size={14} />
                 <span className="hidden sm:inline">GitHub</span>
               </a>
+              <button
+                type="button"
+                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                data-testid="canvas-theme-toggle"
+                aria-label={theme === "light" ? "切换到深色模式" : "切换到浅色模式"}
+                title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"}
+                className="focus-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-ink-700/80 bg-ink-900/60 text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200"
+              >
+                {theme === "light" ? <Moon size={15} /> : <Sun size={15} />}
+              </button>
               <button
                 type="button"
                 onClick={handleExport}
