@@ -42,6 +42,15 @@ const PROMPT_PLACEHOLDERS: Record<VideoMode, string> = {
   keyframe: "描述从首帧到尾帧的动作、变化与运镜，例如：镜头从首帧构图缓慢推近，雨滴落下…（留空时使用连线文本）",
 };
 
+type ReferenceImageEntry = {
+  key: string;
+  url: string;
+  pictureNumber: number;
+  origin: "connected" | "url";
+  nodeId?: string;
+  urlIndex?: number;
+};
+
 export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData }) {
   const {
     updateNodeData,
@@ -50,7 +59,6 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
     openRequestPreview,
   } = useCanvasActions();
   const { nodes, edges } = useCanvasGraph();
-  const sources = useMemo(() => getIncomingSources(nodes, edges, id), [nodes, edges, id]);
   const { toast } = useToast();
   const mentions = useMemo(
     () =>
@@ -59,6 +67,7 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
       }),
     [data.prompt, nodes, data.mode],
   );
+  const sources = useMemo(() => getIncomingSources(nodes, edges, id), [nodes, edges, id]);
   const baseIncoming = useMemo(
     () => getIncomingInfo(nodes, edges, id, mentions.referencedIds),
     [nodes, edges, id, mentions],
@@ -125,7 +134,8 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
       return { images: [] as string[], audios: [] as string[], error: "" };
     }
     const connectedPublic = connectedImages.filter((item) => item.isPublic).map((item) => item.url);
-    const mergedImages = Array.from(new Set([...explicitImageUrls, ...connectedPublic]));
+    // Connected upstream images are submitted first; manually entered URL images follow.
+    const mergedImages = Array.from(new Set([...connectedPublic, ...explicitImageUrls]));
     const mergedAudios = Array.from(new Set(explicitAudioUrls));
     try {
       const media = resolveVideoMedia({
@@ -140,16 +150,54 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
     }
   }, [data.mode, explicitImageUrls, explicitAudioUrls, connectedImages, incoming.imageUrls]);
 
+  // Reference images merged into one list in submission order: connected upstream
+  // images first, then URL images, then non-public local images (not submitted).
+  const referenceImageEntries = useMemo<ReferenceImageEntry[]>(() => {
+    const connectedByUrl = new Map<string, (typeof connectedImages)[number]>();
+    for (const item of connectedImages) {
+      if (item.isPublic && !connectedByUrl.has(item.url)) connectedByUrl.set(item.url, item);
+    }
+    const urlIndices = new Map<string, number>();
+    explicitImageUrls.forEach((url, index) => {
+      if (!urlIndices.has(url)) urlIndices.set(url, index);
+    });
+    const entries: ReferenceImageEntry[] = referencePreview.images.map((url, index) => {
+      const connected = connectedByUrl.get(url);
+      return {
+        key: `${connected ? "connected" : "url"}-${url}-${index}`,
+        url,
+        pictureNumber: index + 1,
+        origin: connected ? "connected" : "url",
+        nodeId: connected?.nodeId,
+        urlIndex: connected ? undefined : urlIndices.get(url),
+      };
+    });
+    for (const item of connectedImages) {
+      if (item.isPublic) continue;
+      entries.push({
+        key: `local-${item.nodeId}-${item.url}`,
+        url: item.url,
+        pictureNumber: 0,
+        origin: "connected",
+        nodeId: item.nodeId,
+      });
+    }
+    return entries;
+  }, [referencePreview.images, connectedImages, explicitImageUrls]);
+
   // Reference materials become `@` candidates so they can be inserted into the
   // prompt as <Picture N> / <Audio N> tokens. Picture numbering matches the
-  // resolved reference list (explicit URLs first, then connected public images).
+  // resolved reference list (connected public images first, explicit URLs after).
   const urlMentionCandidates = useMemo<MentionCandidate[]>(() => {
     if (data.mode === "keyframe") return [];
+    const connectedPublicUrls = new Set(
+      connectedImages.filter((item) => item.isPublic).map((item) => item.url),
+    );
     const list: MentionCandidate[] = [];
     for (let index = 0; index < referencePreview.images.length; index += 1) {
       const url = referencePreview.images[index];
       const pictureNumber = index + 1;
-      const fromUrl = explicitImageUrls.includes(url);
+      const fromUrl = !connectedPublicUrls.has(url) && explicitImageUrls.includes(url);
       list.push({
         id: `reference-image-${index}`,
         title: `参考图片 ${pictureNumber}（${fromUrl ? "URL" : "连线"}）`,
@@ -173,6 +221,7 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
     data.mode,
     explicitImageUrls,
     explicitAudioUrls,
+    connectedImages,
     referencePreview.images,
     referencePreview.audios,
   ]);
@@ -518,30 +567,52 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
                 </CountBadge>
               </div>
 
-              {connectedImages.length > 0 && (
+              {referenceImageEntries.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-[10.5px] font-medium text-sand-400">连线图片（自动作为参考图）</div>
-                  <div className="max-h-[106px] space-y-1 overflow-y-auto pr-0.5">
-                    {connectedImages.map((item, index) => {
-                      const pictureNumber = referencePreview.images.indexOf(item.url) + 1;
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-medium text-sand-400">
+                    <span>参考图片（上游节点在前，URL 图片在后）</span>
+                    <span className="text-[9.5px] font-normal text-sand-500">按提交顺序</span>
+                  </div>
+                  <div
+                    className="max-h-[190px] space-y-1 overflow-y-auto pr-0.5"
+                    data-testid={`video-ref-image-previews-${id}`}
+                  >
+                    {referenceImageEntries.map((entry, index) => {
+                      const isUrl = entry.origin === "url";
+                      const isLocal = !isUrl && entry.pictureNumber === 0;
+                      const testId =
+                        isUrl && entry.urlIndex !== undefined
+                          ? `video-ref-image-preview-${id}-${entry.urlIndex}`
+                          : `video-ref-connected-image-${id}-${index}`;
                       return (
                         <div
-                          key={`${item.nodeId}-${index}`}
+                          key={entry.key}
+                          data-testid={testId}
                           className="flex items-center gap-2 rounded-lg border border-ink-700/80 bg-ink-900/60 px-2 py-1.5"
                         >
-                          <div className="h-8 w-8 shrink-0 overflow-hidden rounded-md border border-ink-600 bg-ink-950">
-                            <img src={item.url} alt={`参考图片 ${index + 1}`} className="h-full w-full object-cover" />
+                          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-ink-600 bg-ink-950">
+                            <img
+                              src={entry.url}
+                              alt={`参考图片 ${index + 1}`}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="text-[10.5px] font-medium text-sand-200">
-                              {item.isPublic && pictureNumber > 0
-                                ? `<Picture ${pictureNumber}>`
-                                : "本地图片 · 不可用于视频"}
+                            <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-sand-200">
+                              <span className="shrink-0">
+                                {isLocal ? "本地图片 · 不可用于视频" : `<Picture ${entry.pictureNumber}>`}
+                              </span>
+                              {!isLocal && (
+                                <span className="shrink-0 rounded border border-ink-600 bg-ink-900/70 px-1 py-px text-[9px] font-normal text-sand-400">
+                                  {isUrl ? "URL" : "上游连线"}
+                                </span>
+                              )}
                             </div>
                             <div className="truncate font-mono text-[9px] text-sand-500">
-                              {item.isPublic
-                                ? truncate(item.url.replace(/^https?:\/\//, ""), 38)
-                                : "视频接口只接受公网 http(s) 图片"}
+                              {isLocal
+                                ? "视频接口只接受公网 http(s) 图片"
+                                : truncate(entry.url.replace(/^https?:\/\//, ""), 42)}
                             </div>
                           </div>
                         </div>
@@ -565,40 +636,6 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
                   className="node-textarea min-h-[52px] font-mono text-[10.5px]"
                 />
               </label>
-              {explicitImageUrls.length > 0 && (
-                <div className="space-y-1.5" data-testid={`video-ref-image-previews-${id}`}>
-                  <div className="text-[10.5px] font-medium text-sand-400">参考图片 URL 预览</div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {explicitImageUrls.map((url, index) => {
-                      const pictureNumber = referencePreview.images.indexOf(url) + 1;
-                      return (
-                        <div
-                          key={`${url}-${index}`}
-                          data-testid={`video-ref-image-preview-${id}-${index}`}
-                          className="overflow-hidden rounded-lg border border-ink-700/80 bg-ink-900/60"
-                        >
-                          <div className="aspect-video w-full overflow-hidden bg-[#090708]">
-                            <img
-                              src={url}
-                              alt={`参考图片 URL ${index + 1}`}
-                              loading="lazy"
-                              className="h-full w-full object-cover"
-                            />
-                          </div>
-                          <div className="px-2 py-1">
-                            <div className="text-[10px] font-medium text-sand-200">
-                              {pictureNumber > 0 ? `<Picture ${pictureNumber}>` : `参考图片 ${index + 1}`}
-                            </div>
-                            <div className="truncate font-mono text-[9px] text-sand-500">
-                              {truncate(url.replace(/^https?:\/\//, ""), 32)}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
               <label className="block">
                 <span className="mb-1 block text-[10.5px] font-medium text-sand-400">
                   参考音频 URL（每行一个，最多 3 段，可选）

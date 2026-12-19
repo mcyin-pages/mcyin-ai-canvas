@@ -513,8 +513,9 @@ export function resolveVideoMedia(input: VideoMediaInput): ResolvedVideoMedia {
   }
 
   // Reference mode: Flash supports up to 5 images and 3 audios, no videos.
+  // Connected upstream images come first; manually entered URL images follow them.
   const explicitImages = uniqueStrings(input.refImages ?? []).map((url) => assertPublicUrl(url, "参考图片"));
-  const images = uniqueStrings([...explicitImages, ...connectedPublic]);
+  const images = uniqueStrings([...connectedPublic, ...explicitImages]);
   if (images.length > MAX_VIDEO_REF_IMAGES) {
     throw new AgnesApiError(`参考图片最多 ${MAX_VIDEO_REF_IMAGES} 张（Agnes Video 2.5 Flash 限制）。`, {
       code: "validation",

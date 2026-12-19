@@ -23,7 +23,7 @@ export function UpstreamList({
   return (
     <div className="space-y-1.5" data-testid={`upstream-list-${targetId}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10.5px] font-medium text-sand-400">上游输入（按顺序生效）</span>
+        <span className="text-[10.5px] font-medium text-sand-400">上游输入（按提交顺序）</span>
         <span className="text-[10px] text-sand-500">{sources.length} 项</span>
       </div>
       <div className="space-y-1">
