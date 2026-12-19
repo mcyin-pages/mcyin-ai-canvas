@@ -15,7 +15,7 @@ import {
 import type { CanvasAssetRecord, CanvasNode } from "../../lib/types";
 import { PROMPT_TEMPLATES } from "../../lib/constants";
 import { getNodeTitle } from "../../lib/graph";
-import { listAssets, putAsset, removeAsset } from "../../lib/storage";
+import { listAssets, putAsset, removeAsset, subscribeAssetsChanged } from "../../lib/storage";
 import { cx, fileStem, fileToOptimizedDataUrl, pickImageFile, uid } from "../../lib/utils";
 import { getErrorMessage } from "../../lib/agnes";
 import { useToast } from "../../context/ToastContext";
@@ -100,19 +100,23 @@ export function SidePanel({
   const [uploading, setUploading] = useState(false);
   const [query, setQuery] = useState("");
 
-  const refreshAssets = useCallback(async () => {
-    setAssetsLoading(true);
+  const refreshAssets = useCallback(async (silent = false) => {
+    if (!silent) setAssetsLoading(true);
     try {
       setAssets(await listAssets());
     } catch {
-      setAssets([]);
+      if (!silent) setAssets([]);
     } finally {
-      setAssetsLoading(false);
+      if (!silent) setAssetsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (tab === "assets") void refreshAssets();
+    if (tab !== "assets") return;
+    void refreshAssets();
+    // The left toolbar upload button (and node uploads) save assets from
+    // CanvasEditor, so refresh the visible asset list whenever the store changes.
+    return subscribeAssetsChanged(() => void refreshAssets(true));
   }, [tab, refreshAssets]);
 
   async function handleUploadAsset() {

@@ -7,6 +7,21 @@ const STORE_NAME = "projects";
 const ASSET_STORE_NAME = "assets";
 const FALLBACK_KEY = "mcyin:projects:fallback";
 const ASSET_FALLBACK_KEY = "mcyin:assets:fallback";
+export const ASSETS_CHANGED_EVENT = "mcyin:assets-changed";
+
+function notifyAssetsChanged(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(ASSETS_CHANGED_EVENT));
+  }
+}
+
+function subscribeAssetsChanged(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener(ASSETS_CHANGED_EVENT, listener);
+  return () => window.removeEventListener(ASSETS_CHANGED_EVENT, listener);
+}
+
+export { subscribeAssetsChanged };
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -211,6 +226,7 @@ export async function putAsset(asset: CanvasAssetRecord): Promise<void> {
         tx.onerror = () => reject(tx.error ?? new Error("保存素材失败"));
         tx.onabort = () => reject(tx.error ?? new Error("保存素材被中断"));
       });
+      notifyAssetsChanged();
       return;
     } catch {
       // Fall through to localStorage fallback.
@@ -223,6 +239,7 @@ export async function putAsset(asset: CanvasAssetRecord): Promise<void> {
   } catch {
     throw new Error("浏览器存储空间不足，无法保存素材。");
   }
+  notifyAssetsChanged();
 }
 
 export async function removeAsset(id: string): Promise<void> {
@@ -248,6 +265,7 @@ export async function removeAsset(id: string): Promise<void> {
       // Ignore storage access errors.
     }
   }
+  notifyAssetsChanged();
 }
 
 export function resetStorageConnectionForTests(): void {

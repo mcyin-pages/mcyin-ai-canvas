@@ -1746,15 +1746,19 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     ? new Date(lastSavedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
     : "";
 
-  // Multi-select mode keeps panning available (drag empty canvas) and turns
-  // taps into toggles, so it always behaves like the pan tool on touch.
-  const effectiveTool = multiSelectMode
+  // On narrow screens the desktop select/box tool cannot marquee-select with
+  // touch (and touch drags would just pan), so selection on mobile is the
+  // tap-to-toggle multi-select mode instead. The canvas always pans there and
+  // node taps are handled by the multi-select pointer handlers below.
+  const effectiveTool = isNarrowScreen
     ? "pan"
-    : spaceHeld || ctrlHeld
-      ? tool === "select"
-        ? "pan"
-        : "select"
-      : tool;
+    : multiSelectMode
+      ? "pan"
+      : spaceHeld || ctrlHeld
+        ? tool === "select"
+          ? "pan"
+          : "select"
+        : tool;
 
   const hoveredNode = hoveredNodeId
     ? nodes.find((node) => node.id === hoveredNodeId) ?? null
@@ -2221,25 +2225,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
 
           {/* Bottom-center main toolbar */}
           <div className="absolute bottom-[calc(16px_+_env(safe-area-inset-bottom))] left-1/2 z-20 flex max-w-[calc(100vw-12px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-xl border border-ink-600/85 bg-ink-850/90 p-1 shadow-[0_14px_40px_-18px_rgba(0,0,0,0.85)] backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <button
-              type="button"
-              onClick={() => {
-                setMultiSelectMode(false);
-                setTool((current) => (current === "select" ? "pan" : "select"));
-              }}
-              data-testid="tool-toggle"
-              aria-label={tool === "select" ? "当前：选择 / 框选工具，点击切换为移动工具" : "当前：移动工具，点击切换为选择工具"}
-              title={
-                tool === "select"
-                  ? "选择 / 框选工具（按住 Space 或 Ctrl 临时平移）"
-                  : "移动工具（按住 Space 或 Ctrl 临时框选）"
-              }
-              className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11.5px] font-medium text-sand-200 transition hover:bg-ink-750 hover:text-brand-200"
-            >
-              {effectiveTool === "select" ? <MousePointer2 size={14} /> : <Hand size={14} />}
-              <span className="hidden sm:inline">{effectiveTool === "select" ? "选择" : "移动"}</span>
-            </button>
-            {isNarrowScreen && (
+            {isNarrowScreen ? (
               <button
                 type="button"
                 onClick={toggleMultiSelectMode}
@@ -2255,6 +2241,25 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
               >
                 <ListChecks size={14} />
                 多选
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMultiSelectMode(false);
+                  setTool((current) => (current === "select" ? "pan" : "select"));
+                }}
+                data-testid="tool-toggle"
+                aria-label={tool === "select" ? "当前：选择 / 框选工具，点击切换为移动工具" : "当前：移动工具，点击切换为选择工具"}
+                title={
+                  tool === "select"
+                    ? "选择 / 框选工具（按住 Space 或 Ctrl 临时平移）"
+                    : "移动工具（按住 Space 或 Ctrl 临时框选）"
+                }
+                className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11.5px] font-medium text-sand-200 transition hover:bg-ink-750 hover:text-brand-200"
+              >
+                {effectiveTool === "select" ? <MousePointer2 size={14} /> : <Hand size={14} />}
+                <span className="hidden sm:inline">{effectiveTool === "select" ? "选择" : "移动"}</span>
               </button>
             )}
             <div className="mx-0.5 h-5 w-px bg-ink-700" />
