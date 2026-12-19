@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -49,8 +48,15 @@ function LoopControl() {
 function LoopControlPortal({ hostRef }: { hostRef: RefObject<HTMLDivElement | null> }) {
   const [target, setTarget] = useState<HTMLElement | null>(null);
 
-  useLayoutEffect(() => {
-    setTarget(hostRef.current?.querySelector<HTMLElement>(".video-controls-top-controls") ?? null);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const findTarget = () =>
+      setTarget(host.querySelector<HTMLElement>(".video-controls-top-controls"));
+    findTarget();
+    if (host.querySelector(".video-controls-top-controls")) return;
+    const frame = window.requestAnimationFrame(findTarget);
+    return () => window.cancelAnimationFrame(frame);
   }, [hostRef]);
 
   if (!target) return null;
