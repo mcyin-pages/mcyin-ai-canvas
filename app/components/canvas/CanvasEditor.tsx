@@ -1888,7 +1888,11 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   return (
     <CanvasActionsContext.Provider value={actionsValue}>
       <CanvasGraphContext.Provider value={graphValue}>
-      <div className="canvas-shell flex h-dvh w-screen overflow-hidden" data-testid="canvas-page">
+      <div
+        className="canvas-shell flex h-dvh w-screen overflow-hidden"
+        data-testid="canvas-page"
+        onContextMenuCapture={handleCanvasContextMenuCapture}
+      >
         {sidePanelOpen && (
           <>
             <div
@@ -1934,7 +1938,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           onDragOver={onDragOver}
           onDrop={onDrop}
           onDoubleClick={handleWrapperDoubleClick}
-          onContextMenuCapture={handleCanvasContextMenuCapture}
           onPointerDownCapture={handleCanvasPointerDownCapture}
           onPointerUpCapture={handleCanvasPointerUpCapture}
           onClickCapture={handleCanvasClickCapture}
