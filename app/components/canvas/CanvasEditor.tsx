@@ -1405,7 +1405,66 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       setCreateMenu(null);
       return;
     }
+    // Keep the browser context menu only where native text actions make sense
+    // (copy / paste / spellcheck in inputs, editable text and generated text results).
+    // Everything else inside the canvas shell—selection overlay, group container,
+    // toolbars and non-input panel areas—must never fall back to the browser menu.
+    if (
+      !target ||
+      target.closest(
+        "input, textarea, select, [contenteditable='true'], [data-canvas-text-result], [role='dialog'], [aria-modal='true']",
+      )
+    ) {
+      return;
+    }
+    event.preventDefault();
   }, []);
+
+  const handleSelectionContextMenu = useCallback(
+    (event: ReactMouseEvent, selected: Array<{ id: string }>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setCreateMenu(null);
+      setAppearanceOpen(false);
+      if (selected.length > 1) {
+        setContextMenu({
+          type: "selection",
+          x: event.clientX,
+          y: event.clientY,
+          count: selected.length,
+        });
+        return;
+      }
+      const only = selected[0];
+      if (!only || !nodesRef.current.some((node) => node.id === only.id)) {
+        setContextMenu(null);
+        return;
+      }
+      // Box-selecting a single node, or grouping a box selection, leaves React Flow's
+      // nodes-selection overlay wrapped around one selected node (e.g. the new group).
+      // Right-clicking that overlay must open the single node/group menu, not the
+      // browser menu.
+      setNodes((current) => {
+        const onlySelected =
+          current.some((node) => node.id === only.id && node.selected) &&
+          current.every((node) => node.id === only.id || !node.selected);
+        if (onlySelected) return current;
+        return current.map((node) => ({ ...node, selected: node.id === only.id }));
+      });
+      setEdges((current) =>
+        current.some((edge) => edge.selected)
+          ? current.map((edge) => ({ ...edge, selected: false }))
+          : current,
+      );
+      setContextMenu({
+        type: "node",
+        x: event.clientX,
+        y: event.clientY,
+        nodeId: only.id,
+      });
+    },
+    [],
+  );
 
   const handleWrapperDoubleClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -2125,14 +2184,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             onNodeMouseLeave={(_, node) => handleNodeMouseLeave(node.id)}
             onNodeContextMenu={(event, node) => handleNodeContextMenu(event, node)}
             onEdgeContextMenu={(event, edge) => handleEdgeContextMenu(event, edge)}
-            onSelectionContextMenu={(event, selected) => {
-              if (selected.length <= 1) return;
-              event.preventDefault();
-              event.stopPropagation();
-              setCreateMenu(null);
-              setAppearanceOpen(false);
-              setContextMenu({ type: "selection", x: event.clientX, y: event.clientY, count: selected.length });
-            }}
+            onSelectionContextMenu={handleSelectionContextMenu}
             onEdgeDoubleClick={(event, edge) => {
               event.preventDefault();
               event.stopPropagation();
