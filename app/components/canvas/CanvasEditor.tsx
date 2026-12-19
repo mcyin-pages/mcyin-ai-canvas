@@ -1303,12 +1303,15 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     const selectedCount = nodesRef.current.filter((item) => item.selected).length;
     const nodeSelected = nodesRef.current.some((item) => item.id === node.id && item.selected);
     if (
-      target?.closest("input, textarea, select, [contenteditable='true'], [data-canvas-text-result]") &&
+      target?.closest(
+        "input, textarea, select, [contenteditable='true'], [data-canvas-text-result], [data-canvas-video-result]",
+      ) &&
       !(nodeSelected && selectedCount > 1)
     ) {
-      // Text fields and generated text results keep the browser's native context menu
-      // (copy / paste / spellcheck). When multiple nodes are box-selected, right-click
-      // on a selected node opens the canvas node menu for the selection instead.
+      // Text fields, generated text results and video results keep the browser's native
+      // context menu (copy / paste / save video / picture-in-picture). When multiple
+      // nodes are box-selected, right-click on a selected node opens the canvas node
+      // menu for the selection instead.
       return;
     }
     event.preventDefault();
@@ -1357,14 +1360,15 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       setCreateMenu(null);
       return;
     }
-    // Keep the browser context menu only where native text actions make sense
-    // (copy / paste / spellcheck in inputs, editable text and generated text results).
+    // Keep the browser context menu only where native actions make sense
+    // (copy / paste / spellcheck in inputs, editable text and generated text results;
+    // save video / picture-in-picture in video results).
     // Everything else inside the canvas shell—selection overlay, group container,
     // toolbars and non-input panel areas—must never fall back to the browser menu.
     if (
       !target ||
       target.closest(
-        "input, textarea, select, [contenteditable='true'], [data-canvas-text-result], [role='dialog'], [aria-modal='true']",
+        "input, textarea, select, [contenteditable='true'], [data-canvas-text-result], [data-canvas-video-result], [role='dialog'], [aria-modal='true']",
       )
     ) {
       return;

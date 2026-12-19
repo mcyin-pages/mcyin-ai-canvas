@@ -202,6 +202,7 @@ export function VideoNode({ id, data, selected }: NodeProps<CanvasNode>) {
         {video.videoUrl && !busy ? (
           <div
             data-testid={`video-result-${id}`}
+            data-canvas-video-result
             className="space-y-2 rounded-xl border border-ink-700/85 bg-ink-900/65 p-2"
           >
             <CanvasVideoPlayer
