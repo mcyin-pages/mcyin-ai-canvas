@@ -1961,7 +1961,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
                 title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"}
                 className="focus-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-ink-700/80 bg-ink-900/60 text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200"
               >
-                {theme === "light" ? <Moon size={15} /> : <Sun size={15} />}
+                {theme === "light" ? <Sun size={15} /> : <Moon size={15} />}
               </button>
               <button
                 type="button"
