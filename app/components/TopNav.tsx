@@ -1,8 +1,9 @@
 import { NavLink } from "react-router";
 import { KeyRound, Moon, ShieldCheck, Sun } from "lucide-react";
-import { Brand } from "./Logo";
+import { Brand, GithubMark } from "./Logo";
 import { useApiKey } from "../context/ApiKeyContext";
 import { useTheme } from "../context/ThemeContext";
+import { GITHUB_REPO_URL } from "../lib/constants";
 import { cx } from "../lib/utils";
 
 const links = [
@@ -38,6 +39,17 @@ export function TopNav() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="github-repo-link"
+            aria-label="GitHub 仓库"
+            title="在 GitHub 查看源码"
+            className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-ink-700/80 bg-ink-900/60 text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200"
+          >
+            <GithubMark size={15} />
+          </a>
           <button
             type="button"
             onClick={toggleTheme}

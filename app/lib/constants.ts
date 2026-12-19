@@ -1,6 +1,7 @@
 export const APP_NAME = "小殷AI画布";
 export const APP_SLUG = "mcyin-ai-canvas";
 export const APP_TAGLINE = "把灵感，连成作品。";
+export const GITHUB_REPO_URL = "https://github.com/mcyin-pages/mcyin-ai-canvas";
 
 export const AGNES_ORIGIN = "https://api.agnes-ai.cn";
 export const AGNES_BASE_URL = `${AGNES_ORIGIN}/v1`;

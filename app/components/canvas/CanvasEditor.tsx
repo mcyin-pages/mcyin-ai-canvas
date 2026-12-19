@@ -38,7 +38,6 @@ import {
   KeyRound,
   LayoutGrid,
   ListChecks,
-  LoaderCircle,
   LocateFixed,
   Map as MapIcon,
   Maximize2,
@@ -60,7 +59,7 @@ import {
   Video,
 } from "lucide-react";
 
-import { Brand, LogoMark } from "../Logo";
+import { Brand, GithubMark, LogoMark } from "../Logo";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Lightbox } from "./modals/Lightbox";
@@ -103,6 +102,7 @@ import type {
   VideoNodeData,
 } from "../../lib/types";
 import { getErrorMessage } from "../../lib/agnes";
+import { GITHUB_REPO_URL } from "../../lib/constants";
 import {
   NODE_ESTIMATES,
   compactEdges,
@@ -205,7 +205,7 @@ export function CanvasEditor({ projectId }: { projectId: string }) {
 
 function CanvasEditorInner({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
-  const { getProject, saveProject, createProject, createSampleProject } = useProjects();
+  const { getProject, saveProject, createProject } = useProjects();
   const { apiKey, hasKey, ensureApiKey, openKeyDialog } = useApiKey();
   const { toast } = useToast();
   const { theme, setTheme } = useTheme();
@@ -225,7 +225,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [showMiniMap, setShowMiniMap] = useState(true);
-  const [sampleLoading, setSampleLoading] = useState(false);
   const [creatingBlank, setCreatingBlank] = useState(false);
   const [tool, setTool] = useState<"select" | "pan">("pan");
   const [multiSelectMode, setMultiSelectMode] = useState(false);
@@ -1193,20 +1192,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   }, [fitPadding, isNarrowScreen, reactFlow, toast]);
 
   /* ------------------------------- View actions ---------------------------- */
-  async function handleSampleWorkflow() {
-    if (sampleLoading) return;
-    setSampleLoading(true);
-    try {
-      const project = await createSampleProject();
-      toast("已打开示例流程，点击节点即可在下方配置面板生成。", "success");
-      navigate(`/canvas/${project.id}`);
-    } catch (error) {
-      toast(`创建示例流程失败：${getErrorMessage(error)}`, "error");
-    } finally {
-      setSampleLoading(false);
-    }
-  }
-
   function handleExport() {
     downloadProjectJson({ ...buildSnapshot(), updatedAt: Date.now() });
     toast("已导出项目 JSON（不包含 API Key）。", "success");
@@ -1954,17 +1939,18 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleSampleWorkflow()}
-                disabled={sampleLoading}
-                data-testid="load-sample"
-                className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-xl border border-brand-300/25 bg-brand-300/[0.08] px-2.5 text-xs font-medium text-brand-200 transition hover:border-brand-300/45 hover:bg-brand-300/15 disabled:opacity-55"
-                title="新建并打开示例工作流"
+              <a
+                href={GITHUB_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="canvas-github-link"
+                aria-label="GitHub 仓库"
+                title="在 GitHub 查看源码"
+                className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-xl border border-ink-700/80 bg-ink-900/60 px-2.5 text-xs font-medium text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200"
               >
-                {sampleLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                <span className="hidden sm:inline">示例流程</span>
-              </button>
+                <GithubMark size={14} />
+                <span className="hidden sm:inline">GitHub</span>
+              </a>
               <button
                 type="button"
                 onClick={handleExport}
@@ -2226,14 +2212,11 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
                 </div>
                 <h2 className="mt-3.5 font-display text-base font-semibold text-cream">画布空空如也</h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-sand-400">
-                  从左侧工具栏添加文本、图片、视频或便签节点，双击空白也能快速创建，或者直接打开一条示例工作流。
+                  从左侧工具栏添加文本、图片、视频或便签节点，双击空白也能快速创建。
                 </p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   <Button size="sm" leftIcon={<Type size={14} />} onClick={() => addNode("text")}>
                     添加文本节点
-                  </Button>
-                  <Button size="sm" variant="secondary" leftIcon={<Sparkles size={14} />} onClick={() => void handleSampleWorkflow()}>
-                    打开示例流程
                   </Button>
                 </div>
               </div>

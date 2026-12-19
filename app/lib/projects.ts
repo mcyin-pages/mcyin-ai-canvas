@@ -151,7 +151,7 @@ export function makeEdge(source: string, target: string, id?: string, createdAt?
 }
 
 export const WELCOME_NOTE_TEXT =
-  "从左侧工具栏或侧边栏添加节点，拖拽节点右侧圆点连到下一个节点。\n\n双击空白处可快速创建节点；右键节点、连线或空白处打开菜单；选中多个节点后按 Ctrl+G 打组。\n\n点击连线中点的小按钮，或选中连线后按 Delete，即可断开连线。\n\n想快速体验？点击右上角「示例流程」，会打开一条便签 → 文本 → 图片 → 首尾帧视频的完整工作流。\n\n所有作品只保存在当前浏览器，API Key 也只保存在本机。";
+  "从左侧工具栏或侧边栏添加节点，拖拽节点右侧圆点连到下一个节点。\n\n双击空白处可快速创建节点；右键节点、连线或空白处打开菜单；选中多个节点后按 Ctrl+G 打组。\n\n点击连线中点的小按钮，或选中连线后按 Delete，即可断开连线。\n\n所有作品只保存在当前浏览器，API Key 也只保存在本机。";
 
 export function createProjectRecord(options: {
   id?: string;
