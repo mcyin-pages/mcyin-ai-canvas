@@ -1,7 +1,9 @@
+import { useMemo } from "react";
 import { ChevronDown, ChevronUp, FileText, Group, Image as ImageIcon, StickyNote } from "lucide-react";
 import type { IncomingSource } from "../../../lib/graph";
+import type { ImageNodeData } from "../../../lib/types";
 import { cx, truncate } from "../../../lib/utils";
-import { useCanvasActions } from "../CanvasActionsContext";
+import { useCanvasActions, useCanvasGraph } from "../CanvasActionsContext";
 
 function SourceIcon({ kind }: { kind: IncomingSource["kind"] }) {
   if (kind === "image") return <ImageIcon size={12} />;
@@ -13,11 +15,48 @@ function SourceIcon({ kind }: { kind: IncomingSource["kind"] }) {
 export function UpstreamList({
   targetId,
   sources,
+  pictureUrls,
 }: {
   targetId: string;
   sources: IncomingSource[];
+  /** Reference image URLs in submission order, matched to <Picture N> tokens. */
+  pictureUrls?: string[];
 }) {
   const { moveIncomingEdge, focusNode } = useCanvasActions();
+  const { nodes } = useCanvasGraph();
+  const pictureNumbersByEdgeId = useMemo(() => {
+    const result = new Map<string, number[]>();
+    if (!pictureUrls?.length) return result;
+    const numberByUrl = new Map<string, number>();
+    pictureUrls.forEach((rawUrl, index) => {
+      const url = rawUrl.trim();
+      if (url && !numberByUrl.has(url)) numberByUrl.set(url, index + 1);
+    });
+    if (numberByUrl.size === 0) return result;
+    for (const source of sources) {
+      const urls: string[] = [];
+      if (source.kind === "image") {
+        const url = (source.node.data as ImageNodeData).imageUrl?.trim();
+        if (url) urls.push(url);
+      } else if (source.kind === "group") {
+        for (const member of nodes) {
+          if (member.type !== "image") continue;
+          if ((member.data as { groupId?: string }).groupId !== source.node.id) continue;
+          const url = (member.data as ImageNodeData).imageUrl?.trim();
+          if (url) urls.push(url);
+        }
+      }
+      const numbers = Array.from(
+        new Set(
+          urls
+            .map((url) => numberByUrl.get(url))
+            .filter((value): value is number => typeof value === "number"),
+        ),
+      );
+      if (numbers.length) result.set(source.edgeId, numbers);
+    }
+    return result;
+  }, [pictureUrls, sources, nodes]);
   if (!sources.length) return null;
 
   return (
@@ -28,6 +67,7 @@ export function UpstreamList({
       </div>
       <div className="space-y-1">
         {sources.map((source, index) => {
+          const pictureNumbers = pictureNumbersByEdgeId.get(source.edgeId) ?? [];
           const previewText = source.previewText
             ? truncate(source.previewText, 64)
             : source.kind === "group"
@@ -55,8 +95,17 @@ export function UpstreamList({
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5">
-                    <span className="font-mono text-[9.5px] text-sand-500">#{index + 1}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="shrink-0 font-mono text-[9.5px] text-sand-500">#{index + 1}</span>
+                    {pictureNumbers.map((number) => (
+                      <span
+                        key={number}
+                        data-testid={`upstream-picture-${targetId}-${index}-${number}`}
+                        className="shrink-0 rounded-md border border-brand-300/30 bg-brand-300/10 px-1 py-px font-mono text-[9px] font-medium text-brand-200"
+                      >
+                        &lt;Picture {number}&gt;
+                      </span>
+                    ))}
                     <span className="truncate text-[10.5px] font-medium text-sand-200">{source.title}</span>
                   </span>
                   <span className="mt-0.5 block truncate text-[10px] text-sand-500" title={source.previewText}>

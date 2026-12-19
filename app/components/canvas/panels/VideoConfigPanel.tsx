@@ -270,7 +270,11 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
         </div>
       </div>
 
-      <UpstreamList targetId={id} sources={sources} />
+      <UpstreamList
+        targetId={id}
+        sources={sources}
+        pictureUrls={data.mode === "keyframe" ? undefined : referencePreview.images}
+      />
 
       {/* Mode segmented control */}
       <div

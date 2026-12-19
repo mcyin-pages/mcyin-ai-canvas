@@ -117,7 +117,7 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
         </div>
       </div>
 
-      <UpstreamList targetId={id} sources={sources} />
+      <UpstreamList targetId={id} sources={sources} pictureUrls={refs} />
 
       <PromptTextarea
         nodeId={id}

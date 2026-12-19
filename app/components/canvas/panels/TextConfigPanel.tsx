@@ -59,7 +59,7 @@ export function TextConfigPanel({ id, data }: { id: string; data: TextNodeData }
         </div>
       </div>
 
-      <UpstreamList targetId={id} sources={sources} />
+      <UpstreamList targetId={id} sources={sources} pictureUrls={refs} />
 
       <PromptTextarea
         nodeId={id}
