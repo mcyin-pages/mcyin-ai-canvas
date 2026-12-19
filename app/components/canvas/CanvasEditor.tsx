@@ -275,6 +275,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     x: number;
     y: number;
   } | null>(null);
+  const boxSelectingRef = useRef(false);
 
   nodesRef.current = nodes;
   edgesRef.current = edges;
@@ -1360,8 +1361,15 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
 
   const handleNodeContextMenu = useCallback((event: ReactMouseEvent, node: CanvasNode) => {
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest("input, textarea, select, [contenteditable='true'], [data-canvas-text-result]")) {
-      // Text fields and generated text results keep the browser's native context menu (copy / paste / spellcheck).
+    const selectedCount = nodesRef.current.filter((item) => item.selected).length;
+    const nodeSelected = nodesRef.current.some((item) => item.id === node.id && item.selected);
+    if (
+      target?.closest("input, textarea, select, [contenteditable='true'], [data-canvas-text-result]") &&
+      !(nodeSelected && selectedCount > 1)
+    ) {
+      // Text fields and generated text results keep the browser's native context menu
+      // (copy / paste / spellcheck). When multiple nodes are box-selected, right-click
+      // on a selected node opens the canvas node menu for the selection instead.
       return;
     }
     event.preventDefault();
@@ -1393,6 +1401,20 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
         : current,
     );
     setContextMenu({ type: "edge", x: event.clientX, y: event.clientY, edgeId: edge.id });
+  }, []);
+
+  const handleCanvasContextMenuCapture = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const selectionActive =
+      boxSelectingRef.current ||
+      Boolean(target?.closest(".react-flow__pane.selection, .react-flow__selection"));
+    if (!selectionActive) return;
+    // Right-clicking while dragging a marquee selection must not open a browser or
+    // canvas context menu, nor interrupt the ongoing box selection.
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu(null);
+    setCreateMenu(null);
   }, []);
 
   const handleWrapperDoubleClick = useCallback(
@@ -1863,6 +1885,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           onDragOver={onDragOver}
           onDrop={onDrop}
           onDoubleClick={handleWrapperDoubleClick}
+          onContextMenuCapture={handleCanvasContextMenuCapture}
           onPointerDownCapture={handleCanvasPointerDownCapture}
           onPointerUpCapture={handleCanvasPointerUpCapture}
           onClickCapture={handleCanvasClickCapture}
@@ -2092,6 +2115,15 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             onNodeDragStart={handleNodeDragStart}
             onNodeDragStop={handleNodeDragStop}
             onMoveEnd={(_, nextViewport) => setViewport(nextViewport)}
+            onSelectionStart={() => {
+              boxSelectingRef.current = true;
+              setContextMenu(null);
+              setCreateMenu(null);
+              setAppearanceOpen(false);
+            }}
+            onSelectionEnd={() => {
+              boxSelectingRef.current = false;
+            }}
             onInit={handleFlowInit}
             onNodeMouseEnter={(_, node) => {
               if (isDragging) return;
@@ -2108,6 +2140,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             }}
             onPaneContextMenu={(event) => {
               event.preventDefault();
+              if (boxSelectingRef.current) return;
               setCreateMenu(null);
               setAppearanceOpen(false);
               const flow = reactFlow.screenToFlowPosition({
@@ -2618,7 +2651,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
                   ? [{ type: "item" as const, id: "ungroup", label: "解散分组", icon: <Ungroup size={13} />, shortcut: "Ctrl+Shift+G", onSelect: () => ungroupSelection() }]
                   : []),
                 { type: "separator", id: "sep-1" },
-                { type: "item", id: "delete", label: "删除节点", icon: <Trash2 size={13} />, danger: true, shortcut: "Delete", onSelect: () => deleteNode(menuNode.id) },
+                { type: "item", id: "delete", label: menuNode.selected && selectedNodes.length > 1 ? `删除选中（${selectedNodes.length} 个）` : "删除节点", icon: <Trash2 size={13} />, danger: true, shortcut: "Delete", onSelect: () => (menuNode.selected && selectedNodes.length > 1 ? deleteSelection() : deleteNode(menuNode.id)) },
               ]}
             />
           )}
