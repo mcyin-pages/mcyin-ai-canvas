@@ -1,13 +1,12 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { FolderOpen, Plus, Search, SearchX, Sparkles, Upload } from "lucide-react";
+import { FolderOpen, Plus, Sparkles, Upload } from "lucide-react";
 import { TopNav } from "../components/TopNav";
 import { SiteFooter } from "../components/SiteFooter";
-import { ProjectCard } from "../components/ProjectCard";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { Button } from "../components/ui/Button";
-import { Select } from "../components/ui/Select";
-import { LogoMark } from "../components/Logo";
+import { ProjectsContent } from "../components/projects/ProjectsContent";
+import { ProjectsFilterBar, type ProjectSortKey } from "../components/projects/ProjectsFilterBar";
 import { useProjects } from "../context/ProjectsContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../lib/agnes";
@@ -20,8 +19,6 @@ export function meta({}: Route.MetaArgs) {
   return [{ title: "我的画布 · 小殷AI画布" }];
 }
 
-type SortKey = "updated" | "created" | "name";
-
 export default function ProjectsPage() {
   const navigate = useNavigate();
   const { ready, metas, createProject, createSampleProject, duplicateProject, deleteProject, saveProject } = useProjects();
@@ -29,7 +26,7 @@ export default function ProjectsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("updated");
+  const [sort, setSort] = useState<ProjectSortKey>("updated");
   const [creating, setCreating] = useState(false);
   const [sampling, setSampling] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -195,95 +192,29 @@ export default function ProjectsPage() {
 
           {/* Filter bar */}
           {metas.length > 0 && (
-            <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-ink-700/80 bg-ink-850/75 p-3 backdrop-blur-md sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sand-500" />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  type="search"
-                  placeholder="搜索画布名称或节点类型…"
-                  aria-label="搜索画布"
-                  data-testid="search-projects"
-                  className="focus-ring h-10 w-full rounded-xl border border-ink-600/85 bg-ink-900/85 pl-9 pr-3 text-[13px] text-cream placeholder:text-sand-600 outline-none transition focus:border-brand-300/50"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11.5px] text-sand-500">排序</span>
-                <Select
-                  wrapperClassName="w-[142px]"
-                  className="w-full"
-                  value={sort}
-                  onChange={(event) => setSort(event.target.value as SortKey)}
-                  aria-label="排序方式"
-                  data-testid="sort-projects"
-                >
-                  <option value="updated">最近更新</option>
-                  <option value="created">创建时间</option>
-                  <option value="name">按名称</option>
-                </Select>
-              </div>
-              <span className="px-1 text-[11.5px] text-sand-500 sm:ml-1" data-testid="projects-count">
-                显示 {visibleMetas.length} / {metas.length}
-              </span>
-            </div>
+            <ProjectsFilterBar
+              query={query}
+              onQueryChange={setQuery}
+              sort={sort}
+              onSortChange={setSort}
+              visibleCount={visibleMetas.length}
+              totalCount={metas.length}
+            />
           )}
 
           {/* Content */}
-          <div className="mt-6" data-testid="projects-page">
-            {!ready ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {[0, 1, 2].map((index) => (
-                  <div key={index} className="h-[276px] animate-pulse rounded-2xl border border-ink-800 bg-ink-850/60" />
-                ))}
-              </div>
-            ) : metas.length === 0 ? (
-              <div
-                className="relative overflow-hidden rounded-2xl border border-ink-700/80 bg-ink-850/65 px-6 py-16 text-center"
-                data-testid="projects-empty"
-              >
-                <div className="pointer-events-none absolute left-1/2 top-0 h-64 w-[520px] -translate-x-1/2 rounded-full bg-brand-300/[0.07] blur-3xl" />
-                <div className="relative mx-auto w-fit">
-                  <LogoMark size={64} />
-                </div>
-                <h2 className="relative mt-4 font-display text-xl font-semibold tracking-tight text-cream">这里还没有画布</h2>
-                <p className="relative mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-sand-400">
-                  创建一张空白画布，从第一个便签开始；或者打开示例流程，先看看一条完整的创作流水线长什么样。
-                </p>
-                <div className="relative mt-6 flex flex-wrap justify-center gap-2.5">
-                  <Button variant="primary" leftIcon={<Plus size={15} />} loading={creating} onClick={() => void handleCreateBlank()} data-testid="empty-create-blank">
-                    新建空白画布
-                  </Button>
-                  <Button variant="secondary" leftIcon={<Sparkles size={14} />} loading={sampling} onClick={() => void handleCreateSample()} data-testid="empty-create-sample">
-                    打开示例流程
-                  </Button>
-                </div>
-              </div>
-            ) : visibleMetas.length === 0 ? (
-              <div
-                className="rounded-2xl border border-dashed border-ink-600 bg-ink-900/40 px-6 py-14 text-center"
-                data-testid="projects-no-results"
-              >
-                <SearchX size={28} className="mx-auto text-sand-500" />
-                <h2 className="mt-3 text-base font-semibold text-cream">没有匹配的画布</h2>
-                <p className="mt-1.5 text-[12.5px] text-sand-500">换个关键词试试，或者清空搜索条件。</p>
-                <Button className="mt-4" size="sm" variant="secondary" onClick={() => setQuery("")}>
-                  清空搜索
-                </Button>
-              </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {visibleMetas.map((meta) => (
-                  <ProjectCard
-                    key={meta.id}
-                    meta={meta}
-                    onDuplicate={(item) => void handleDuplicate(item)}
-                    onDelete={(item) => setPendingDelete(item)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+          <ProjectsContent
+            ready={ready}
+            hasProjects={metas.length > 0}
+            visibleMetas={visibleMetas}
+            creating={creating}
+            sampling={sampling}
+            onCreateBlank={() => void handleCreateBlank()}
+            onCreateSample={() => void handleCreateSample()}
+            onDuplicate={(item) => void handleDuplicate(item)}
+            onDelete={(item) => setPendingDelete(item)}
+            onClearSearch={() => setQuery("")}
+          />
         </div>
       </main>
       <SiteFooter />

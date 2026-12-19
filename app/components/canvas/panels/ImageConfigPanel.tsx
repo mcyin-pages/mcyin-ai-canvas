@@ -1,27 +1,17 @@
 import { Check, Copy, ImagePlus, Link2, LoaderCircle, Sparkles, Square, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { ImageNodeData } from "../../../lib/types";
-import {
-  IMAGE_OUTPUT_SIZES,
-  IMAGE_RATIOS,
-  IMAGE_SIZES,
-  MODELS,
-} from "../../../lib/constants";
-import { getIncomingInfo, getIncomingSources, getUpstreamMentionIds } from "../../../lib/graph";
-import { resolvePromptMentions, type MentionCandidate } from "../../../lib/mentions";
-import {
-  buildImageGenerationInput,
-  collectImageReferenceUrls,
-  getImageNodeSelfReferenceUrls,
-} from "../../../lib/request-inputs";
-import { copyText, cx, formatElapsed, truncate } from "../../../lib/utils";
+import { IMAGE_RATIOS, IMAGE_SIZES, MODELS } from "../../../lib/constants";
+import { buildImageGenerationInput } from "../../../lib/request-inputs";
+import { copyText, cx, formatElapsed } from "../../../lib/utils";
 import { useToast } from "../../../context/ToastContext";
 import { RatioPicker, SegmentedChoice } from "./ChoiceControls";
-import { useCanvasCommands, useCanvasGraph } from "../CanvasActionsContext";
+import { useCanvasCommands } from "../CanvasActionsContext";
 import { PromptTextarea } from "../PromptTextarea";
 import { CountBadge, NodeError } from "../nodes/NodeShell";
 import { RequestPreviewButton } from "./RequestPreviewModal";
 import { UpstreamList } from "./UpstreamList";
+import { useImagePanelModel } from "./image/useImagePanelModel";
 
 export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData }) {
   const {
@@ -31,59 +21,21 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
     uploadIntoImageNode,
     openRequestPreview,
   } = useCanvasCommands();
-  const { nodes, edges } = useCanvasGraph();
-  const sources = useMemo(() => getIncomingSources(nodes, edges, id), [nodes, edges, id]);
+  const {
+    nodes,
+    edges,
+    sources,
+    incoming,
+    mainImageUrl,
+    refs,
+    pictureMentionCandidates,
+    usingUpstreamText,
+    outputSize,
+  } = useImagePanelModel(id, data);
   const { toast } = useToast();
-  const upstreamMentionIds = useMemo(
-    () => getUpstreamMentionIds(nodes, edges, id),
-    [nodes, edges, id],
-  );
-  const mentions = useMemo(
-    () => resolvePromptMentions(data.prompt, nodes, { allowedNodeIds: upstreamMentionIds }),
-    [data.prompt, nodes, upstreamMentionIds],
-  );
-  const incoming = useMemo(
-    () => getIncomingInfo(nodes, edges, id, mentions.referencedIds),
-    [nodes, edges, id, mentions],
-  );
   const running = data.status === "running";
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
-
-  const selfRefs = useMemo(() => getImageNodeSelfReferenceUrls(data), [data]);
-  const mainImageUrl = selfRefs[0] ?? "";
-  const refs = useMemo(
-    () =>
-      collectImageReferenceUrls(
-        data,
-        incoming.imageUrls,
-        mentions.extraImages.map((item) => item.url),
-      ),
-    [data, incoming.imageUrls, mentions.extraImages],
-  );
-  // Reference images become `@` candidates as <Picture N>, matching the order
-  // sent to the image API (self primary image, original upload, upstream images, mentions).
-  const pictureMentionCandidates = useMemo<MentionCandidate[]>(
-    () =>
-      refs.map((url, index) => {
-        const pictureNumber = index + 1;
-        const fromMain = mainImageUrl === url;
-        const fromUpload = data.uploadedUrl === url;
-        return {
-          id: `image-reference-${index}`,
-          title: `参考图片 ${pictureNumber}${fromMain ? "（主图）" : fromUpload ? "（底图）" : ""}`,
-          kind: "picture",
-          subtitle: `<Picture ${pictureNumber}> · ${
-            url.startsWith("data:") ? "本地图片" : truncate(url.replace(/^https?:\/\//, ""), 42)
-          }`,
-          insertText: `<Picture ${pictureNumber}>`,
-          previewUrl: url,
-        };
-      }),
-    [refs, mainImageUrl, data.uploadedUrl],
-  );
-  const usingUpstreamText = !data.prompt.trim() && incoming.contextTexts.length > 0;
-  const outputSize = IMAGE_OUTPUT_SIZES[data.ratio]?.[data.size] ?? "";
 
   async function handleCopyPrompt() {
     const compiledPrompt = buildImageGenerationInput(id, nodes, edges, data).prompt.trim();

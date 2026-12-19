@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -11,15 +10,9 @@ import {
 } from "react";
 import type { MentionCandidate } from "../../lib/mentions";
 import {
-  buildMentionCandidates,
-  buildPromptSegments,
-  buildRawTokenCandidateMap,
-  filterMentionCandidates,
-  findMentionTrigger,
   insertMentionValue,
   type PromptSegment,
 } from "../../lib/prompt-model";
-import { getUpstreamMentionIds } from "../../lib/graph";
 import { useCanvasGraph } from "./CanvasActionsContext";
 
 import {
@@ -34,6 +27,7 @@ import {
 import { PromptMentionMenu } from "./PromptMentionMenu";
 import { PromptMirror } from "./PromptMirror";
 import { PromptTokenPreviewCard, type HoveredPromptToken } from "./PromptTokenPreviewCard";
+import { usePromptMention } from "./usePromptMention";
 import { usePromptPointer } from "./usePromptPointer";
 export function PromptTextarea({
   nodeId,
@@ -62,60 +56,33 @@ export function PromptTextarea({
   extraCandidates?: MentionCandidate[];
 }) {
   const { nodes, edges } = useCanvasGraph();
-  const upstreamMentionIds = useMemo(
-    () => getUpstreamMentionIds(nodes, edges, nodeId),
-    [nodes, edges, nodeId],
-  );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mirrorContentRef = useRef<HTMLDivElement>(null);
   const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [caret, setCaret] = useState<OverlayCaret | null>(null);
   const [selectionBoxes, setSelectionBoxes] = useState<OverlaySelectionBox[]>([]);
-  const [trigger, setTrigger] = useState<{ start: number; query: string } | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
   const [hoveredToken, setHoveredToken] = useState<HoveredPromptToken | null>(null);
   const valueRef = useRef(value);
   valueRef.current = value;
-
-  const candidates = useMemo<MentionCandidate[]>(
-    () =>
-      buildMentionCandidates({
-        nodes,
-        edges,
-        nodeId,
-        allowMediaMentions,
-        allowedKinds,
-        extraCandidates,
-      }),
-    [nodes, edges, nodeId, allowMediaMentions, allowedKinds, extraCandidates],
-  );
-
-  const rawTokenCandidates = useMemo(
-    () => buildRawTokenCandidateMap(extraCandidates),
-    [extraCandidates],
-  );
-
-  const segments = useMemo<PromptSegment[]>(
-    () =>
-      buildPromptSegments({
-        value,
-        nodes,
-        allowMediaMentions,
-        rawTokenCandidates,
-        upstreamMentionIds,
-      }),
-    [value, nodes, allowMediaMentions, rawTokenCandidates, upstreamMentionIds],
-  );
-
-  const filtered = useMemo(
-    () => (trigger ? filterMentionCandidates(candidates, trigger.query) : []),
-    [candidates, trigger],
-  );
-
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [trigger?.query, trigger?.start]);
+  const {
+    trigger,
+    activeIndex,
+    setActiveIndex,
+    candidates,
+    filtered,
+    segments,
+    syncTrigger,
+    clearTrigger,
+  } = usePromptMention({
+    nodeId,
+    value,
+    nodes,
+    edges,
+    allowMediaMentions,
+    allowedKinds,
+    extraCandidates,
+  });
 
   const syncOverlay = useCallback(() => {
     const textarea = textareaRef.current;
@@ -223,7 +190,7 @@ export function PromptTextarea({
     textarea.focus();
     const start = event.shiftKey ? textarea.selectionStart ?? segment.end : segment.end;
     textarea.setSelectionRange(start, segment.end);
-    setTrigger(null);
+    clearTrigger();
     window.requestAnimationFrame(() => syncOverlay());
   }
 
@@ -234,7 +201,7 @@ export function PromptTextarea({
       end: event.target.selectionEnd ?? next.length,
     };
     onChange(next);
-    setTrigger(findMentionTrigger(next, event.target.selectionStart));
+    syncTrigger(next, event.target.selectionStart);
   }
 
   function insertMention(candidate: MentionCandidate) {
@@ -244,7 +211,7 @@ export function PromptTextarea({
     const inserted = insertMentionValue(value, caret, trigger, candidate);
     pendingSelectionRef.current = { start: inserted.caret, end: inserted.caret };
     onChange(inserted.value);
-    setTrigger(null);
+    clearTrigger();
     window.requestAnimationFrame(() => {
       textarea?.focus();
       textarea?.setSelectionRange(inserted.caret, inserted.caret);
@@ -276,7 +243,7 @@ export function PromptTextarea({
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      setTrigger(null);
+      clearTrigger();
     }
   }
 
@@ -292,7 +259,7 @@ export function PromptTextarea({
         onFocus={() => setIsFocused(true)}
         onBlur={() => {
           setIsFocused(false);
-          setTrigger(null);
+          clearTrigger();
           dragRef.current = null;
           pendingSelectionRef.current = null;
         }}
