@@ -10,8 +10,11 @@ import {
   ASSET_STORE_NAME,
   META_STORE_NAME,
   STORE_NAME,
+  deleteStorageDatabase,
   getAvailableDb,
+  openDb,
   requestToPromise,
+  supportsIndexedDb,
   transactionDone,
 } from "./db";
 import { notifyAssetsChanged } from "./events";
@@ -39,6 +42,12 @@ export type StorageCleanupResult = {
   removedFallbackKeys: number;
   removedFallbackBytes: number;
   clearedCaches: number;
+};
+
+export type StorageResetResult = {
+  rebuiltDatabase: boolean;
+  clearedCaches: number;
+  removedFallbackKeys: number;
 };
 
 function serializedBytes(value: unknown): number {
@@ -255,5 +264,48 @@ export async function cleanupBrowserStorage(): Promise<StorageCleanupResult> {
     }
   }
 
+  return result;
+}
+
+/**
+ * Fully resets local app storage: deletes the whole IndexedDB database (releasing
+ * its on-disk backing files), clears fallback localStorage keys and Cache Storage,
+ * then recreates an empty database. User preferences such as API Key and theme stay.
+ */
+export async function resetBrowserStorage(): Promise<StorageResetResult> {
+  const result: StorageResetResult = {
+    rebuiltDatabase: false,
+    clearedCaches: 0,
+    removedFallbackKeys: 0,
+  };
+  let deleteError: unknown = null;
+  try {
+    await deleteStorageDatabase();
+  } catch (error) {
+    deleteError = error;
+  }
+
+  if (removeStorageKey(FALLBACK_KEY)) result.removedFallbackKeys += 1;
+  if (removeStorageKey(ASSET_FALLBACK_KEY)) result.removedFallbackKeys += 1;
+
+  const cacheKeys = await readCacheKeys();
+  for (const key of cacheKeys) {
+    try {
+      if (typeof caches !== "undefined" && (await caches.delete(key))) result.clearedCaches += 1;
+    } catch {
+      // Ignore cache deletion failures.
+    }
+  }
+
+  if (!deleteError && supportsIndexedDb()) {
+    try {
+      await openDb();
+      result.rebuiltDatabase = true;
+    } catch {
+      // The database is created lazily on the next operation.
+    }
+  }
+  notifyAssetsChanged();
+  if (deleteError) throw deleteError;
   return result;
 }

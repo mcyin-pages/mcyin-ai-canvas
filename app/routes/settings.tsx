@@ -29,6 +29,7 @@ import { formatBytes } from "../lib/format";
 import {
   cleanupBrowserStorage,
   getStorageBreakdown,
+  resetBrowserStorage,
   type StorageBreakdown,
 } from "../lib/storage";
 import type { Route } from "./+types/settings";
@@ -56,6 +57,8 @@ export default function SettingsPage() {
   const [clearing, setClearing] = useState(false);
   const [confirmCleanup, setConfirmCleanup] = useState(false);
   const [cleaning, setCleaning] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
     setDraftKey(apiKey);
@@ -205,6 +208,22 @@ export default function SettingsPage() {
       toast(`清理失败：${getErrorMessage(error)}`, "error");
     } finally {
       setCleaning(false);
+    }
+  }
+
+  async function handleResetStorage() {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      await resetBrowserStorage();
+      await refresh();
+      setConfirmReset(false);
+      setStorageRefreshKey((value) => value + 1);
+      toast("已重置本地存储并重建数据库。若占用估算未立即下降，浏览器稍后会回收空间。", "success");
+    } catch (error) {
+      toast(`重置失败：${getErrorMessage(error)}`, "error");
+    } finally {
+      setResetting(false);
     }
   }
 
@@ -391,7 +410,9 @@ export default function SettingsPage() {
                     cleanableBytes={cleanableBytes}
                     estimateBytes={storageUsageBytes}
                     cleaning={cleaning}
+                    resetting={resetting}
                     onCleanup={() => setConfirmCleanup(true)}
+                    onReset={() => setConfirmReset(true)}
                   />
 
                   <div className="mt-4 flex flex-col gap-3 rounded-xl border border-red-400/15 bg-red-500/[0.04] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -595,6 +616,26 @@ export default function SettingsPage() {
         }}
         onConfirm={() => void handleCleanupStorage()}
         testId="cleanup-storage-dialog"
+      />
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="重置浏览器本地存储？"
+        description={
+          <>
+            将永久删除当前浏览器里的全部{" "}
+            <span className="font-medium text-cream">{metas.length || 0}</span> 张画布和素材，并重建 IndexedDB 数据库以释放剩余占用。
+            <span className="mt-2 block text-sand-500">此操作不可恢复；API Key 与主题设置会保留。</span>
+          </>
+        }
+        confirmLabel="确认重置"
+        danger
+        loading={resetting}
+        onClose={() => {
+          if (!resetting) setConfirmReset(false);
+        }}
+        onConfirm={() => void handleResetStorage()}
+        testId="reset-storage-dialog"
       />
     </div>
   );

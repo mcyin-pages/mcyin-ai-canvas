@@ -5,6 +5,7 @@ import {
   ASSET_STORE_NAME,
   META_STORE_NAME,
   STORE_NAME,
+  deleteStorageDatabase,
   openDb,
   requestToPromise,
   supportsIndexedDb,
@@ -166,12 +167,17 @@ export async function removeProject(id: string): Promise<void> {
 
 export async function clearAllProjects(): Promise<void> {
   if (supportsIndexedDb()) {
-    const db = await openDb();
-    const tx = db.transaction([STORE_NAME, META_STORE_NAME, ASSET_STORE_NAME], "readwrite");
-    tx.objectStore(STORE_NAME).clear();
-    tx.objectStore(META_STORE_NAME).clear();
-    tx.objectStore(ASSET_STORE_NAME).clear();
-    await transactionDone(tx);
+    try {
+      // Recreating the database releases its backing files instead of leaving empty stores.
+      await deleteStorageDatabase();
+    } catch {
+      const db = await openDb();
+      const tx = db.transaction([STORE_NAME, META_STORE_NAME, ASSET_STORE_NAME], "readwrite");
+      tx.objectStore(STORE_NAME).clear();
+      tx.objectStore(META_STORE_NAME).clear();
+      tx.objectStore(ASSET_STORE_NAME).clear();
+      await transactionDone(tx);
+    }
   }
   try {
     localStorage.removeItem(FALLBACK_KEY);

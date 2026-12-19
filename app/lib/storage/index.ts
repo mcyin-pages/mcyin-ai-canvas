@@ -10,5 +10,5 @@ export {
   putProject,
   removeProject,
 } from "./project-store";
-export { cleanupBrowserStorage, getStorageBreakdown } from "./maintenance";
-export type { StorageBreakdown, StorageCleanupResult } from "./maintenance";
+export { cleanupBrowserStorage, getStorageBreakdown, resetBrowserStorage } from "./maintenance";
+export type { StorageBreakdown, StorageCleanupResult, StorageResetResult } from "./maintenance";

@@ -11,7 +11,9 @@ export function StorageCleanupCard(props: {
   cleanableBytes: number;
   estimateBytes: number | null;
   cleaning: boolean;
+  resetting: boolean;
   onCleanup: () => void;
+  onReset: () => void;
 }) {
   const { breakdown } = props;
   const activeBytes = breakdown ? breakdown.projectBytes + breakdown.assetBytes + breakdown.fallbackBytes : 0;
@@ -89,6 +91,21 @@ export function StorageCleanupCard(props: {
             清理可释放空间
           </Button>
         </div>
+      </div>
+      <div className="mt-3 flex flex-col gap-2 border-t border-ink-700/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-[11px] leading-relaxed text-sand-500">
+          若清空画布后占用仍偏高，可重置本地存储：删除全部画布、素材与本地缓存，并重建 IndexedDB 数据库以释放底层占用。API Key 与主题设置会保留。
+        </p>
+        <Button
+          variant="danger"
+          size="sm"
+          loading={props.resetting}
+          disabled={props.analyzing || props.cleaning}
+          onClick={props.onReset}
+          data-testid="settings-reset-storage"
+        >
+          重置本地存储
+        </Button>
       </div>
     </div>
   );

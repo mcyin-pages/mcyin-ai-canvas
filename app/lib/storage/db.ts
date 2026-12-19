@@ -77,5 +77,30 @@ export async function getAvailableDb(): Promise<IDBDatabase | null> {
 }
 
 export function resetStorageConnectionForTests(): void {
+  const pending = dbPromise;
   dbPromise = null;
+  void pending?.then((db) => db.close()).catch(() => {});
+}
+
+export async function deleteStorageDatabase(): Promise<void> {
+  const pending = dbPromise;
+  dbPromise = null;
+  if (pending) {
+    try {
+      (await pending).close();
+    } catch {
+      // Connection never opened; nothing to close.
+    }
+  }
+  if (!supportsIndexedDb()) return;
+  await new Promise<void>((resolve, reject) => {
+    try {
+      const request = indexedDB.deleteDatabase(DB_NAME);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error ?? new Error("重建本地数据库失败"));
+      request.onblocked = () => reject(new Error("本地数据库被其他标签页占用，请关闭其他标签页后重试"));
+    } catch (error) {
+      reject(error);
+    }
+  });
 }
