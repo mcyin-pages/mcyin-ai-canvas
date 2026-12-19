@@ -87,6 +87,17 @@ export class ProjectSaveQueue {
   }
 
   /**
+   * Re-enables a queue after `close()`. React StrictMode replays mount effects
+   * (setup → cleanup → setup) on the same queue instance in development, so the
+   * mount effect must be able to reactivate it instead of leaving autosave dead.
+   */
+  reopen(): void {
+    this.accepting = true;
+    this.muted = false;
+    this.pending = false;
+  }
+
+  /**
    * Stops accepting work. `flush` queues one last write with the newest snapshot
    * (including a follow-up when a save is already in flight). State callbacks are
    * muted immediately so unmount never touches React state.

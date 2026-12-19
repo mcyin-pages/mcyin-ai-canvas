@@ -195,6 +195,7 @@ export function useCanvasPersistence({
   // Unmount: stop generation and flush the newest snapshot through the same
   // serialized queue (no unhandled race with an in-flight autosave).
   useEffect(() => {
+    queue.reopen();
     return () => {
       abortAll();
       const shouldFlush = loadedRef.current;
