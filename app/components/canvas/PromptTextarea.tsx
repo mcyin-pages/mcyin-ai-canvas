@@ -527,6 +527,7 @@ export function PromptTextarea({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mirrorContentRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ anchor: number; positions: OverlayCaret[] } | null>(null);
+  const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [caret, setCaret] = useState<OverlayCaret | null>(null);
   const [selectionBoxes, setSelectionBoxes] = useState<OverlaySelectionBox[]>([]);
@@ -690,7 +691,18 @@ export function PromptTextarea({
   }, []);
 
   useLayoutEffect(() => {
-    syncOverlay();
+    const textarea = textareaRef.current;
+    const pending = pendingSelectionRef.current;
+    if (!textarea || !pending) return;
+    pendingSelectionRef.current = null;
+    if (textarea.selectionStart !== pending.start || textarea.selectionEnd !== pending.end) {
+      textarea.setSelectionRange(pending.start, pending.end);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => syncOverlay());
+    return () => window.cancelAnimationFrame(frame);
   }, [value, isFocused, syncOverlay]);
 
   useEffect(() => {
@@ -753,6 +765,45 @@ export function PromptTextarea({
     if (event.button !== 0) return;
     const textarea = event.currentTarget;
     const content = mirrorContentRef.current;
+    if (event.pointerType === "touch") {
+      const pointerId = event.pointerId;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      let moved = false;
+      const handleTouchMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== pointerId) return;
+        if (Math.abs(moveEvent.clientX - startX) > 6 || Math.abs(moveEvent.clientY - startY) > 6) {
+          moved = true;
+        }
+      };
+      const finishTouch = (finishEvent: PointerEvent) => {
+        if (finishEvent.pointerId !== pointerId) return;
+        window.removeEventListener("pointermove", handleTouchMove);
+        window.removeEventListener("pointerup", finishTouch);
+        window.removeEventListener("pointercancel", finishTouch);
+        if (moved) return;
+        window.requestAnimationFrame(() => {
+          const currentTextarea = textareaRef.current;
+          const currentContent = mirrorContentRef.current;
+          if (!currentTextarea || !currentContent) return;
+          currentTextarea.focus();
+          const { segments: layoutSegments, total } = collectMirrorSegments(currentContent);
+          const positions = measureAllCaretPositions(
+            currentContent,
+            layoutSegments,
+            total,
+            valueRef.current,
+          );
+          const index = indexFromPoint(currentContent, positions, finishEvent.clientX, finishEvent.clientY);
+          currentTextarea.setSelectionRange(index, index);
+          syncOverlay();
+        });
+      };
+      window.addEventListener("pointermove", handleTouchMove);
+      window.addEventListener("pointerup", finishTouch);
+      window.addEventListener("pointercancel", finishTouch);
+      return;
+    }
     if (!content) return;
     event.preventDefault();
     textarea.focus();
@@ -826,6 +877,10 @@ export function PromptTextarea({
 
   function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const next = event.target.value;
+    pendingSelectionRef.current = {
+      start: event.target.selectionStart ?? next.length,
+      end: event.target.selectionEnd ?? next.length,
+    };
     onChange(next);
     updateTrigger(next, event.target.selectionStart);
   }
@@ -836,10 +891,11 @@ export function PromptTextarea({
     const caret = textarea?.selectionStart ?? value.length;
     const token = `${candidate.insertText || formatMention(candidate.title, candidate.id)} `;
     const nextValue = `${value.slice(0, trigger.start)}${token}${value.slice(caret)}`;
+    const position = trigger.start + token.length;
+    pendingSelectionRef.current = { start: position, end: position };
     onChange(nextValue);
     setTrigger(null);
     window.requestAnimationFrame(() => {
-      const position = trigger.start + token.length;
       textarea?.focus();
       textarea?.setSelectionRange(position, position);
       syncOverlay();
@@ -901,6 +957,7 @@ export function PromptTextarea({
           setIsFocused(false);
           setTrigger(null);
           dragRef.current = null;
+          pendingSelectionRef.current = null;
         }}
         placeholder={placeholder}
         aria-label={ariaLabel}
