@@ -25,7 +25,7 @@ import {
   type VideoSeconds,
 } from "../../../lib/constants";
 import { getErrorMessage, resolveVideoMedia } from "../../../lib/agnes";
-import { getIncomingInfo, getIncomingSources } from "../../../lib/graph";
+import { getIncomingInfo, getIncomingSources, getUpstreamMentionIds } from "../../../lib/graph";
 import { resolvePromptMentions, type MentionCandidate } from "../../../lib/mentions";
 import { buildVideoGenerationInput } from "../../../lib/request-inputs";
 import { copyText, cx, formatElapsed, parseUrlLines, truncate } from "../../../lib/utils";
@@ -60,12 +60,17 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
   } = useCanvasActions();
   const { nodes, edges } = useCanvasGraph();
   const { toast } = useToast();
+  const upstreamMentionIds = useMemo(
+    () => getUpstreamMentionIds(nodes, edges, id),
+    [nodes, edges, id],
+  );
   const mentions = useMemo(
     () =>
       resolvePromptMentions(data.prompt, nodes, {
         allowImageMentions: data.mode !== "keyframe",
+        allowedNodeIds: upstreamMentionIds,
       }),
-    [data.prompt, nodes, data.mode],
+    [data.prompt, nodes, data.mode, upstreamMentionIds],
   );
   const sources = useMemo(() => getIncomingSources(nodes, edges, id), [nodes, edges, id]);
   const baseIncoming = useMemo(

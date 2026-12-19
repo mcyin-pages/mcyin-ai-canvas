@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEv
 import { createPortal } from "react-dom";
 import { FileText, Group, Image as ImageIcon, Music, StickyNote } from "lucide-react";
 import type { CanvasNode, ImageNodeData, NoteNodeData, TextNodeData } from "../../lib/types";
-import { getIncomingSources, getNodeTitle } from "../../lib/graph";
+import { getIncomingSources, getNodeTitle, getUpstreamMentionIds } from "../../lib/graph";
 import { formatMention, type MentionCandidate } from "../../lib/mentions";
 import { cx } from "../../lib/utils";
 import { useCanvasGraph } from "./CanvasActionsContext";
@@ -48,6 +48,7 @@ function buildMentionPreview(
   label: string,
   allowMediaMentions: boolean,
   nodes: CanvasNode[],
+  upstreamMentionIds: Set<string>,
 ): TokenPreview {
   if (!node) {
     return {
@@ -59,6 +60,15 @@ function buildMentionPreview(
     };
   }
   const title = getNodeTitle(node.type ?? "note", node.data) || label || "引用节点";
+  if (!upstreamMentionIds.has(node.id)) {
+    return {
+      valid: false,
+      kind: "invalid",
+      title,
+      subtitle: "非上游连接",
+      reason: "仅支持引用上游连接的节点；该节点当前未连接到本节点，发送时会退化为普通文本。",
+    };
+  }
   if (node.type === "note") {
     const data = node.data as NoteNodeData;
     return {
@@ -229,6 +239,10 @@ export function PromptTextarea({
   extraCandidates?: MentionCandidate[];
 }) {
   const { nodes, edges } = useCanvasGraph();
+  const upstreamMentionIds = useMemo(
+    () => getUpstreamMentionIds(nodes, edges, nodeId),
+    [nodes, edges, nodeId],
+  );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mirrorContentRef = useRef<HTMLDivElement>(null);
   const [trigger, setTrigger] = useState<{ start: number; query: string } | null>(null);
@@ -311,7 +325,13 @@ export function PromptTextarea({
           raw,
           tokenKind: "mention",
           end,
-          preview: buildMentionPreview(nodeById.get(referencedId), label, allowMediaMentions, nodes),
+          preview: buildMentionPreview(
+            nodeById.get(referencedId),
+            label,
+            allowMediaMentions,
+            nodes,
+            upstreamMentionIds,
+          ),
         });
       } else if (match[3] !== undefined) {
         const number = Number.parseInt(match[3], 10);
@@ -340,7 +360,7 @@ export function PromptTextarea({
       result.push({ type: "text", value: value.slice(lastIndex) });
     }
     return result;
-  }, [value, nodes, allowMediaMentions, rawTokenCandidates]);
+  }, [value, nodes, allowMediaMentions, rawTokenCandidates, upstreamMentionIds]);
 
   const filtered = useMemo(() => {
     if (!trigger) return [];

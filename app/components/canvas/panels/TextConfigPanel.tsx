@@ -2,7 +2,7 @@ import { Brain, LoaderCircle, Sparkles, Square } from "lucide-react";
 import { useMemo } from "react";
 import type { TextNodeData } from "../../../lib/types";
 import { MAX_TEXT_OUTPUT_TOKENS, MODELS } from "../../../lib/constants";
-import { getIncomingInfo, getIncomingSources } from "../../../lib/graph";
+import { getIncomingInfo, getIncomingSources, getUpstreamMentionIds } from "../../../lib/graph";
 import { resolvePromptMentions, type MentionCandidate } from "../../../lib/mentions";
 import { cx, formatElapsed, truncate } from "../../../lib/utils";
 import { useCanvasActions, useCanvasGraph } from "../CanvasActionsContext";
@@ -15,7 +15,14 @@ export function TextConfigPanel({ id, data }: { id: string; data: TextNodeData }
   const { updateNodeData, runTextNode, cancelNodeRun, openRequestPreview } = useCanvasActions();
   const { nodes, edges } = useCanvasGraph();
   const sources = useMemo(() => getIncomingSources(nodes, edges, id), [nodes, edges, id]);
-  const mentions = useMemo(() => resolvePromptMentions(data.prompt, nodes), [data.prompt, nodes]);
+  const upstreamMentionIds = useMemo(
+    () => getUpstreamMentionIds(nodes, edges, id),
+    [nodes, edges, id],
+  );
+  const mentions = useMemo(
+    () => resolvePromptMentions(data.prompt, nodes, { allowedNodeIds: upstreamMentionIds }),
+    [data.prompt, nodes, upstreamMentionIds],
+  );
   const incoming = useMemo(
     () => getIncomingInfo(nodes, edges, id, mentions.referencedIds),
     [nodes, edges, id, mentions],

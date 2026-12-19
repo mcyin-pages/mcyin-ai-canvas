@@ -1,6 +1,6 @@
 import type { CanvasEdge, CanvasNode, ImageNodeData, TextNodeData, VideoNodeData } from "./types";
 import type { ImageGenerationInput, TextGenerationInput, VideoBuildInput } from "./agnes";
-import { getIncomingInfo } from "./graph";
+import { getIncomingInfo, getUpstreamMentionIds } from "./graph";
 import { resolvePromptMentions } from "./mentions";
 import { parseUrlLines } from "./utils";
 
@@ -12,7 +12,9 @@ export function buildTextGenerationInput(
   edges: CanvasEdge[],
   data: TextNodeData,
 ): TextGenerationInput {
-  const mentions = resolvePromptMentions(data.prompt, nodes);
+  const mentions = resolvePromptMentions(data.prompt, nodes, {
+    allowedNodeIds: getUpstreamMentionIds(nodes, edges, nodeId),
+  });
   const incoming = getIncomingInfo(nodes, edges, nodeId, mentions.referencedIds);
   return {
     prompt: mentions.text,
@@ -28,7 +30,9 @@ export function buildImageGenerationInput(
   edges: CanvasEdge[],
   data: ImageNodeData,
 ): ImageGenerationInput {
-  const mentions = resolvePromptMentions(data.prompt, nodes);
+  const mentions = resolvePromptMentions(data.prompt, nodes, {
+    allowedNodeIds: getUpstreamMentionIds(nodes, edges, nodeId),
+  });
   const incoming = getIncomingInfo(nodes, edges, nodeId, mentions.referencedIds);
   const ownPrompt = mentions.text.trim();
   const contexts = incoming.contextTexts;
@@ -60,6 +64,7 @@ export function buildVideoGenerationInput(
 ): VideoBuildInput {
   const mentions = resolvePromptMentions(data.prompt, nodes, {
     allowImageMentions: data.mode !== "keyframe",
+    allowedNodeIds: getUpstreamMentionIds(nodes, edges, nodeId),
   });
   const incoming = getIncomingInfo(nodes, edges, nodeId, mentions.referencedIds);
   const prompt = mentions.text.trim() || incoming.contextTexts.join("\n\n");

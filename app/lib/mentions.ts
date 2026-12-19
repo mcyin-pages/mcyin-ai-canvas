@@ -31,7 +31,7 @@ export function formatMention(title: string, nodeId: string): string {
 export function resolvePromptMentions(
   prompt: string,
   nodes: CanvasNode[],
-  options: { allowImageMentions?: boolean } = {},
+  options: { allowImageMentions?: boolean; allowedNodeIds?: Set<string> } = {},
 ): ResolvedMentions {
   const allowImageMentions = options.allowImageMentions !== false;
   const referencedIds = new Set<string>();
@@ -42,7 +42,9 @@ export function resolvePromptMentions(
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const text = prompt.replace(MENTION_REGEX, (_match, label: string, nodeId: string) => {
     const node = nodeById.get(nodeId);
-    if (!node) return `@${label}`;
+    if (!node || (options.allowedNodeIds && !options.allowedNodeIds.has(node.id))) {
+      return `@${label}`;
+    }
     const title = getNodeTitle(node.type ?? "note", node.data) || label;
 
     if (node.type === "note") {

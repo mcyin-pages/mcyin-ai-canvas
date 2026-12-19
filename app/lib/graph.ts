@@ -108,6 +108,29 @@ export type IncomingSource = {
   memberCount?: number;
 };
 
+/** Node ids that may be referenced with `@` for a target: direct upstream sources and members of upstream groups. */
+export function getUpstreamMentionIds(
+  nodes: CanvasNode[],
+  edges: CanvasEdge[],
+  targetId: string,
+): Set<string> {
+  const ids = new Set<string>();
+  const nodeMap = new Map(nodes.map((node) => [node.id, node]));
+  for (const edge of edges) {
+    if (edge.target !== targetId) continue;
+    const source = nodeMap.get(edge.source);
+    if (!source) continue;
+    ids.add(source.id);
+    if (source.type === "group") {
+      for (const member of nodes) {
+        if (member.type === "group") continue;
+        if ((member.data as { groupId?: string }).groupId === source.id) ids.add(member.id);
+      }
+    }
+  }
+  return ids;
+}
+
 /** Direct upstream sources in edge order, used for previewing and reordering inputs. */
 export function getIncomingSources(
   nodes: CanvasNode[],
