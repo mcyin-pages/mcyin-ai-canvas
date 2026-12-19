@@ -32,7 +32,7 @@ export function TextConfigPanel({ id, data }: { id: string; data: TextNodeData }
         nodeId={id}
         value={data.prompt}
         onChange={(value) => updateNodeData(id, { prompt: value })}
-        placeholder="输入你想生成的文案、脚本或问题；输入 @ 可引用上游节点，留空时会基于连线内容或图片发挥。"
+        placeholder="输入你想生成的文案、脚本或问题；输入 @ 可选择所有候选节点，留空时会基于连线内容或图片发挥。"
         ariaLabel="文本提示词"
         testId={`text-prompt-${id}`}
         rows={3}

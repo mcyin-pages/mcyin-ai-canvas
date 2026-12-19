@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
-import { FileText, Group, Image as ImageIcon, StickyNote } from "lucide-react";
+import { FileText, Group, Image as ImageIcon, Music, StickyNote } from "lucide-react";
 import type { CanvasNode } from "../../lib/types";
 import { getIncomingSources, getNodeTitle } from "../../lib/graph";
 import { formatMention, type MentionCandidate } from "../../lib/mentions";
@@ -11,6 +11,8 @@ const KIND_SUBTITLES: Record<MentionCandidate["kind"], string> = {
   text: "文本结果",
   image: "图片（作为参考图）",
   group: "分组（聚合组内成员）",
+  picture: "参考图片（插入 <Picture N>）",
+  audio: "参考音频（插入 <Audio N>）",
 };
 
 function mentionKind(node: CanvasNode): MentionCandidate["kind"] | null {
@@ -29,6 +31,7 @@ export function PromptTextarea({
   testId,
   rows = 3,
   allowMediaMentions = true,
+  extraCandidates,
 }: {
   nodeId: string;
   value: string;
@@ -39,6 +42,8 @@ export function PromptTextarea({
   rows?: number;
   /** When false, image/group mentions are hidden (e.g. video keyframe mode). */
   allowMediaMentions?: boolean;
+  /** Extra raw-token candidates (e.g. video reference <Picture N> / <Audio N>). */
+  extraCandidates?: MentionCandidate[];
 }) {
   const { nodes, edges } = useCanvasGraph();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -50,6 +55,7 @@ export function PromptTextarea({
     const seen = new Set<string>();
     const list: MentionCandidate[] = [];
     const pushNode = (node: CanvasNode, title?: string) => {
+      if (node.id === nodeId) return;
       const kind = mentionKind(node);
       if (!kind || seen.has(node.id)) return;
       if (!allowMediaMentions && (kind === "image" || kind === "group")) return;
@@ -61,26 +67,49 @@ export function PromptTextarea({
         subtitle: KIND_SUBTITLES[kind],
       });
     };
+    const pushGroupMembers = (groupId: string) => {
+      for (const member of nodes) {
+        if (member.type === "group" || member.type === "video") continue;
+        if ((member.data as { groupId?: string }).groupId !== groupId) continue;
+        pushNode(member);
+      }
+    };
+    // Explicit reference tokens from the panel (video <Picture N> / <Audio N>)
+    // come first so freshly entered URLs are easy to pick.
+    for (const extra of extraCandidates ?? []) {
+      if (seen.has(extra.id)) continue;
+      seen.add(extra.id);
+      list.push(extra);
+    }
+    // Connected upstream nodes stay first so the most relevant candidates win ties.
     for (const source of sources) {
       if (source.kind === "group") {
         if (allowMediaMentions) pushNode(source.node, source.title);
-        for (const member of nodes) {
-          if (member.type === "group" || member.type === "video") continue;
-          if ((member.data as { groupId?: string }).groupId !== source.node.id) continue;
-          pushNode(member);
-        }
+        pushGroupMembers(source.node.id);
       } else {
         pushNode(source.node, source.title);
       }
     }
+    // `@` lists all eligible nodes on the canvas, not only connected upstream ones.
+    for (const node of nodes) {
+      if (node.type === "group") {
+        if (!allowMediaMentions) continue;
+        pushNode(node);
+        pushGroupMembers(node.id);
+      } else {
+        pushNode(node);
+      }
+    }
     return list;
-  }, [nodes, edges, nodeId, allowMediaMentions]);
+  }, [nodes, edges, nodeId, allowMediaMentions, extraCandidates]);
 
   const filtered = useMemo(() => {
     if (!trigger) return [];
     const query = trigger.query.trim().toLowerCase();
     if (!query) return candidates;
-    return candidates.filter((candidate) => candidate.title.toLowerCase().includes(query));
+    return candidates.filter((candidate) =>
+      `${candidate.title} ${candidate.subtitle}`.toLowerCase().includes(query),
+    );
   }, [candidates, trigger]);
 
   useEffect(() => {
@@ -123,7 +152,7 @@ export function PromptTextarea({
     if (!trigger) return;
     const textarea = textareaRef.current;
     const caret = textarea?.selectionStart ?? value.length;
-    const token = `${formatMention(candidate.title, candidate.id)} `;
+    const token = `${candidate.insertText || formatMention(candidate.title, candidate.id)} `;
     const nextValue = `${value.slice(0, trigger.start)}${token}${value.slice(caret)}`;
     onChange(nextValue);
     setTrigger(null);
@@ -185,7 +214,7 @@ export function PromptTextarea({
         >
           {filtered.length === 0 ? (
             <div className="px-2 py-1.5 text-[10.5px] text-sand-500">
-              {candidates.length === 0 ? "没有可引用的上游节点" : "没有匹配的上游节点"}
+              {candidates.length === 0 ? "没有可引用的候选节点" : "没有匹配的候选节点"}
             </div>
           ) : (
             <div className="max-h-44 overflow-y-auto">
@@ -206,8 +235,10 @@ export function PromptTextarea({
                   )}
                 >
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-ink-600 bg-ink-900/70 text-sand-400">
-                    {candidate.kind === "image" ? (
+                    {candidate.kind === "image" || candidate.kind === "picture" ? (
                       <ImageIcon size={11} />
+                    ) : candidate.kind === "audio" ? (
+                      <Music size={11} />
                     ) : candidate.kind === "note" ? (
                       <StickyNote size={11} />
                     ) : candidate.kind === "group" ? (
@@ -227,7 +258,7 @@ export function PromptTextarea({
         </div>
       )}
       {candidates.length > 0 && (
-        <p className="mt-1 text-[10px] text-sand-500">输入 @ 可引用上游节点内容</p>
+        <p className="mt-1 text-[10px] text-sand-500">输入 @ 可选择所有候选节点与参考素材</p>
       )}
     </div>
   );

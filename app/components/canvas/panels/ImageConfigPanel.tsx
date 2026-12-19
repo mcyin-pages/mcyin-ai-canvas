@@ -104,7 +104,7 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
         nodeId={id}
         value={data.prompt}
         onChange={(value) => updateNodeData(id, { prompt: value })}
-        placeholder="描述画面主体、场景、风格、光线与构图；输入 @ 可引用上游节点，留空时使用连线文本。"
+        placeholder="描述画面主体、场景、风格、光线与构图；输入 @ 可选择所有候选节点，留空时使用连线文本。"
         ariaLabel="图片提示词"
         testId={`image-prompt-${id}`}
         rows={3}

@@ -7,8 +7,10 @@ const MENTION_REGEX = /@\[([^\]\n]*)\]\(([^)\n]+)\)/g;
 export type MentionCandidate = {
   id: string;
   title: string;
-  kind: "note" | "text" | "image" | "group";
+  kind: "note" | "text" | "image" | "group" | "picture" | "audio";
   subtitle: string;
+  /** Raw token inserted into the prompt instead of a `@[title](nodeId)` node mention. */
+  insertText?: string;
 };
 
 export type ResolvedMentions = {
