@@ -6,6 +6,7 @@ import {
   Info,
   Link2,
   LoaderCircle,
+  Music,
   Sparkles,
   Square,
 } from "lucide-react";
@@ -89,9 +90,17 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
   const creating = data.status === "running";
   const connectedImages = incoming.images;
   const localConnectedCount = connectedImages.filter((item) => !item.isPublic).length;
+  const explicitImageUrls = useMemo(
+    () => parseUrlLines(data.refImageUrlInput),
+    [data.refImageUrlInput],
+  );
+  const explicitAudioUrls = useMemo(
+    () => parseUrlLines(data.refAudioUrlsInput),
+    [data.refAudioUrlsInput],
+  );
   const autoReferenceMode =
-    parseUrlLines(data.refImageUrlInput).length > 0 ||
-    parseUrlLines(data.refAudioUrlsInput).length > 0 ||
+    explicitImageUrls.length > 0 ||
+    explicitAudioUrls.length > 0 ||
     connectedImages.some((item) => item.isPublic);
 
   const keyframePreview = useMemo(() => {
@@ -115,36 +124,32 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
     if (data.mode === "keyframe") {
       return { images: [] as string[], audios: [] as string[], error: "" };
     }
-    const explicitImages = parseUrlLines(data.refImageUrlInput);
-    const explicitAudios = parseUrlLines(data.refAudioUrlsInput);
     const connectedPublic = connectedImages.filter((item) => item.isPublic).map((item) => item.url);
-    const mergedImages = Array.from(new Set([...explicitImages, ...connectedPublic]));
-    const mergedAudios = Array.from(new Set(explicitAudios));
+    const mergedImages = Array.from(new Set([...explicitImageUrls, ...connectedPublic]));
+    const mergedAudios = Array.from(new Set(explicitAudioUrls));
     try {
       const media = resolveVideoMedia({
         mode: "reference",
-        refImages: explicitImages,
-        refAudios: explicitAudios,
+        refImages: explicitImageUrls,
+        refAudios: explicitAudioUrls,
         connectedImages: incoming.imageUrls,
       });
       return { images: media.images, audios: media.audios, error: "" };
     } catch (error) {
       return { images: mergedImages, audios: mergedAudios, error: getErrorMessage(error) };
     }
-  }, [data.mode, data.refImageUrlInput, data.refAudioUrlsInput, connectedImages, incoming.imageUrls]);
+  }, [data.mode, explicitImageUrls, explicitAudioUrls, connectedImages, incoming.imageUrls]);
 
   // Reference materials become `@` candidates so they can be inserted into the
   // prompt as <Picture N> / <Audio N> tokens. Picture numbering matches the
   // resolved reference list (explicit URLs first, then connected public images).
   const urlMentionCandidates = useMemo<MentionCandidate[]>(() => {
     if (data.mode === "keyframe") return [];
-    const explicitImages = parseUrlLines(data.refImageUrlInput);
-    const explicitAudios = parseUrlLines(data.refAudioUrlsInput);
     const list: MentionCandidate[] = [];
     for (let index = 0; index < referencePreview.images.length; index += 1) {
       const url = referencePreview.images[index];
       const pictureNumber = index + 1;
-      const fromUrl = explicitImages.includes(url);
+      const fromUrl = explicitImageUrls.includes(url);
       list.push({
         id: `reference-image-${index}`,
         title: `参考图片 ${pictureNumber}（${fromUrl ? "URL" : "连线"}）`,
@@ -157,7 +162,7 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
       const url = referencePreview.audios[index];
       list.push({
         id: `reference-audio-${index}`,
-        title: `参考音频 ${index + 1}（${explicitAudios.includes(url) ? "URL" : "连线"}）`,
+        title: `参考音频 ${index + 1}（${explicitAudioUrls.includes(url) ? "URL" : "连线"}）`,
         kind: "audio",
         subtitle: `<Audio ${index + 1}> · ${truncate(url.replace(/^https?:\/\//, ""), 42)}`,
         insertText: `<Audio ${index + 1}>`,
@@ -166,8 +171,8 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
     return list;
   }, [
     data.mode,
-    data.refImageUrlInput,
-    data.refAudioUrlsInput,
+    explicitImageUrls,
+    explicitAudioUrls,
     referencePreview.images,
     referencePreview.audios,
   ]);
@@ -298,6 +303,16 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
                 data-testid={`video-first-frame-${id}`}
                 className="node-input font-mono text-[10.5px]"
               />
+              {data.firstFrame && (
+                <div className="mt-1 overflow-hidden rounded-lg border border-ink-700/80 bg-[#090708]">
+                  <img
+                    src={data.firstFrame}
+                    alt="首帧图片预览"
+                    data-testid={`video-first-frame-preview-${id}`}
+                    className="h-24 w-full object-contain"
+                  />
+                </div>
+              )}
             </label>
             <label className="block">
               <span className="mb-1 flex items-center justify-between text-[10.5px] font-medium text-sand-400">
@@ -320,6 +335,16 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
                 data-testid={`video-last-frame-${id}`}
                 className="node-input font-mono text-[10.5px]"
               />
+              {data.lastFrame && (
+                <div className="mt-1 overflow-hidden rounded-lg border border-ink-700/80 bg-[#090708]">
+                  <img
+                    src={data.lastFrame}
+                    alt="尾帧图片预览"
+                    data-testid={`video-last-frame-preview-${id}`}
+                    className="h-24 w-full object-contain"
+                  />
+                </div>
+              )}
             </label>
           </div>
 
@@ -540,6 +565,40 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
                   className="node-textarea min-h-[52px] font-mono text-[10.5px]"
                 />
               </label>
+              {explicitImageUrls.length > 0 && (
+                <div className="space-y-1.5" data-testid={`video-ref-image-previews-${id}`}>
+                  <div className="text-[10.5px] font-medium text-sand-400">参考图片 URL 预览</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {explicitImageUrls.map((url, index) => {
+                      const pictureNumber = referencePreview.images.indexOf(url) + 1;
+                      return (
+                        <div
+                          key={`${url}-${index}`}
+                          data-testid={`video-ref-image-preview-${id}-${index}`}
+                          className="overflow-hidden rounded-lg border border-ink-700/80 bg-ink-900/60"
+                        >
+                          <div className="aspect-video w-full overflow-hidden bg-[#090708]">
+                            <img
+                              src={url}
+                              alt={`参考图片 URL ${index + 1}`}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+                          <div className="px-2 py-1">
+                            <div className="text-[10px] font-medium text-sand-200">
+                              {pictureNumber > 0 ? `<Picture ${pictureNumber}>` : `参考图片 ${index + 1}`}
+                            </div>
+                            <div className="truncate font-mono text-[9px] text-sand-500">
+                              {truncate(url.replace(/^https?:\/\//, ""), 32)}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <label className="block">
                 <span className="mb-1 block text-[10.5px] font-medium text-sand-400">
                   参考音频 URL（每行一个，最多 3 段，可选）
@@ -554,6 +613,39 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
                   className="node-textarea min-h-[52px] font-mono text-[10.5px]"
                 />
               </label>
+              {explicitAudioUrls.length > 0 && (
+                <div className="space-y-1.5" data-testid={`video-ref-audio-previews-${id}`}>
+                  <div className="text-[10.5px] font-medium text-sand-400">参考音频 URL 预览</div>
+                  <div className="space-y-1">
+                    {explicitAudioUrls.map((url, index) => {
+                      const audioNumber = referencePreview.audios.indexOf(url) + 1;
+                      return (
+                        <div
+                          key={`${url}-${index}`}
+                          data-testid={`video-ref-audio-preview-${id}-${index}`}
+                          className="rounded-lg border border-ink-700/80 bg-ink-900/60 px-2 py-1.5"
+                        >
+                          <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-sand-200">
+                            <Music size={11} className="shrink-0 text-sand-400" />
+                            <span className="shrink-0">
+                              {audioNumber > 0 ? `<Audio ${audioNumber}>` : `参考音频 ${index + 1}`}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate font-mono text-[9px] font-normal text-sand-500">
+                              {truncate(url.replace(/^https?:\/\//, ""), 36)}
+                            </span>
+                          </div>
+                          <audio
+                            controls
+                            preload="metadata"
+                            src={url}
+                            className="h-8 w-full"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {referencePreview.error && (
                 <p className="text-[10.5px] leading-relaxed text-sand-500">{referencePreview.error}</p>

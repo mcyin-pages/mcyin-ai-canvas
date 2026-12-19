@@ -10,9 +10,9 @@ import {
   type ImageSize,
 } from "../../../lib/constants";
 import { getIncomingInfo, getIncomingSources } from "../../../lib/graph";
-import { resolvePromptMentions } from "../../../lib/mentions";
+import { resolvePromptMentions, type MentionCandidate } from "../../../lib/mentions";
 import { buildImageGenerationInput } from "../../../lib/request-inputs";
-import { copyText, cx, formatElapsed } from "../../../lib/utils";
+import { copyText, cx, formatElapsed, truncate } from "../../../lib/utils";
 import { useToast } from "../../../context/ToastContext";
 import { Select } from "../../ui/Select";
 import { useCanvasActions, useCanvasGraph } from "../CanvasActionsContext";
@@ -51,6 +51,25 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
       ),
     );
   }, [data.uploadedUrl, incoming.imageUrls, mentions.extraImages]);
+  // Reference images become `@` candidates as <Picture N>, matching the order
+  // sent to the image API (uploaded base image, connected images, mentions).
+  const pictureMentionCandidates = useMemo<MentionCandidate[]>(
+    () =>
+      refs.map((url, index) => {
+        const pictureNumber = index + 1;
+        const fromUpload = data.uploadedUrl === url;
+        return {
+          id: `image-reference-${index}`,
+          title: `参考图片 ${pictureNumber}${fromUpload ? "（底图）" : ""}`,
+          kind: "picture",
+          subtitle: `<Picture ${pictureNumber}> · ${
+            url.startsWith("data:") ? "本地图片" : truncate(url.replace(/^https?:\/\//, ""), 42)
+          }`,
+          insertText: `<Picture ${pictureNumber}>`,
+        };
+      }),
+    [refs, data.uploadedUrl],
+  );
   const usingUpstreamText = !data.prompt.trim() && incoming.contextTexts.length > 0;
   const outputSize = IMAGE_OUTPUT_SIZES[data.ratio]?.[data.size] ?? "";
 
@@ -104,10 +123,12 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
         nodeId={id}
         value={data.prompt}
         onChange={(value) => updateNodeData(id, { prompt: value })}
-        placeholder="描述画面主体、场景、风格、光线与构图；输入 @ 可引用上游节点，留空时使用连线文本。"
+        placeholder="描述画面主体、场景、风格、光线与构图；输入 @ 可引用参考图片 <Picture N> 或上游节点，留空时使用连线文本。"
         ariaLabel="图片提示词"
         testId={`image-prompt-${id}`}
         rows={3}
+        allowedKinds={["note", "text"]}
+        extraCandidates={pictureMentionCandidates}
       />
 
       <div className="flex items-center gap-2">
