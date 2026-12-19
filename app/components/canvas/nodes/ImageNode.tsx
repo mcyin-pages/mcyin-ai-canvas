@@ -194,7 +194,7 @@ export function ImageNode({ id, data, selected }: NodeProps<CanvasNode>) {
               <ImagePlus size={18} />
             </span>
             <span className="text-[12px] font-medium text-sand-200">还没有画面，点击上传底图或直接生成</span>
-            <span className="text-[10.5px] text-sand-500">支持 PNG / JPG / WebP，最大 15 MB</span>
+            <span className="text-[10.5px] text-sand-500">支持 PNG / JPG / WebP，最大 15 MB · 无损压缩，保留原分辨率</span>
           </button>
         )}
 

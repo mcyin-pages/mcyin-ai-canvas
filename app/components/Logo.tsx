@@ -33,12 +33,12 @@ export function LogoMark({ size = 36, className }: { size?: number; className?: 
     >
       <defs>
         <linearGradient id={gradientId} x1="8" y1="6" x2="41" y2="43" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FAD551" />
-          <stop offset="0.55" stopColor="#F6BE48" />
-          <stop offset="1" stopColor="#DA8353" />
+          <stop offset="0" className="logo-mark-stop-1" stopColor="#FAD551" />
+          <stop offset="0.55" className="logo-mark-stop-2" stopColor="#F6BE48" />
+          <stop offset="1" className="logo-mark-stop-3" stopColor="#DA8353" />
         </linearGradient>
       </defs>
-      <rect x="1.5" y="1.5" width="45" height="45" rx="13.5" fill="#171314" />
+      <rect x="1.5" y="1.5" width="45" height="45" rx="13.5" fill="#171314" className="logo-mark-bg" />
       <rect
         x="2.25"
         y="2.25"
@@ -48,6 +48,7 @@ export function LogoMark({ size = 36, className }: { size?: number; className?: 
         stroke={`url(#${gradientId})`}
         strokeOpacity="0.55"
         strokeWidth="1.5"
+        className="logo-mark-border"
       />
       <path
         d="M12.8 31L23.6 14.6L34.8 31"
@@ -55,12 +56,13 @@ export function LogoMark({ size = 36, className }: { size?: number; className?: 
         strokeWidth="3.4"
         strokeLinecap="round"
         strokeLinejoin="round"
+        className="logo-mark-ridge"
       />
-      <path d="M17.4 31H30.2" stroke="#FECDA5" strokeWidth="2.1" strokeLinecap="round" opacity="0.9" />
-      <circle cx="23.6" cy="14.6" r="4.3" fill="#FAD551" />
-      <circle cx="12.8" cy="31" r="3.5" fill="#DA8353" />
-      <circle cx="34.8" cy="31" r="3.5" fill="#FAD551" />
-      <circle cx="23.6" cy="14.6" r="1.6" fill="#171314" />
+      <path d="M17.4 31H30.2" stroke="#FECDA5" strokeWidth="2.1" strokeLinecap="round" opacity="0.9" className="logo-mark-base" />
+      <circle cx="23.6" cy="14.6" r="4.3" fill="#FAD551" className="logo-mark-dot-yellow" />
+      <circle cx="12.8" cy="31" r="3.5" fill="#DA8353" className="logo-mark-dot-orange" />
+      <circle cx="34.8" cy="31" r="3.5" fill="#FAD551" className="logo-mark-dot-yellow" />
+      <circle cx="23.6" cy="14.6" r="1.6" fill="#171314" className="logo-mark-hole" />
     </svg>
   );
 }

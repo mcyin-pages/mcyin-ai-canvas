@@ -243,6 +243,35 @@ button:disabled {
   background: rgba(255, 255, 255, 0.1);
   color: #fff7ec;
 }
+/* Brand mark: dark tile in dark mode, warm ivory tile with deeper amber strokes in light mode. */
+html[data-theme="light"] .logo-mark-bg {
+  fill: #fffaf0;
+}
+html[data-theme="light"] .logo-mark-border {
+  stroke-opacity: 0.72;
+}
+html[data-theme="light"] .logo-mark-stop-1 {
+  stop-color: #b45309;
+}
+html[data-theme="light"] .logo-mark-stop-2 {
+  stop-color: #c2610d;
+}
+html[data-theme="light"] .logo-mark-stop-3 {
+  stop-color: #b3492a;
+}
+html[data-theme="light"] .logo-mark-base {
+  stroke: #b45309;
+  opacity: 0.75;
+}
+html[data-theme="light"] .logo-mark-dot-yellow {
+  fill: #d99a1c;
+}
+html[data-theme="light"] .logo-mark-dot-orange {
+  fill: #c8642f;
+}
+html[data-theme="light"] .logo-mark-hole {
+  fill: #fffaf0;
+}
 html[data-theme="light"] .hero-mock-shell {
   background: rgba(255, 253, 249, 0.88);
   box-shadow:

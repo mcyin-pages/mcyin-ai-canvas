@@ -160,11 +160,38 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+function isAnimatedPng(file: File): Promise<boolean> {
+  return file
+    .slice(0, 256 * 1024)
+    .arrayBuffer()
+    .then((buffer) => {
+      const bytes = new Uint8Array(buffer);
+      const view = new DataView(buffer);
+      let offset = 8;
+      while (offset + 12 <= bytes.length) {
+        const type = String.fromCharCode(
+          bytes[offset + 4],
+          bytes[offset + 5],
+          bytes[offset + 6],
+          bytes[offset + 7],
+        );
+        if (type === "acTL") return true;
+        if (type === "IDAT") return false;
+        const length = view.getUint32(offset, false);
+        offset += 12 + length;
+      }
+      return false;
+    })
+    .catch(() => false);
+}
+
 /**
- * Reads an uploaded image and keeps its Data URI compact enough for IndexedDB
- * and for use as an inline reference image in the Agnes API.
+ * Reads an uploaded image without changing its resolution or visual quality.
+ * PNG files are recompressed losslessly when doing so produces a smaller file;
+ * JPEG / WebP already are compressed formats without a browser-native lossless
+ * transcoder, so their original bytes are preserved exactly.
  */
-export async function fileToOptimizedDataUrl(file: File): Promise<string> {
+export async function fileToLosslessDataUrl(file: File): Promise<string> {
   const supported = ["image/png", "image/jpeg", "image/webp"];
   if (!supported.includes(file.type)) {
     throw new Error("仅支持 PNG、JPG、WebP 图片。");
@@ -173,41 +200,29 @@ export async function fileToOptimizedDataUrl(file: File): Promise<string> {
     throw new Error("图片不能超过 15 MB。");
   }
   const original = await readFileAsDataUrl(file);
-  const image = await loadImage(original);
-  const maxSide = 1536;
-  const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
-  // Keep small PNGs untouched so screenshots and transparency survive.
-  if (file.type === "image/png" && scale === 1 && file.size < 1_200_000) {
+  if (file.type !== "image/png") return original;
+  // Canvas would drop APNG animation frames; leave animated PNGs untouched.
+  if (await isAnimatedPng(file)) return original;
+
+  try {
+    const image = await loadImage(original);
+    const width = image.naturalWidth;
+    const height = image.naturalHeight;
+    if (!width || !height) return original;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return original;
+    ctx.drawImage(image, 0, 0, width, height);
+    const recompressed = canvas.toDataURL("image/png");
+    if (!recompressed.startsWith("data:image/png") || recompressed.length >= original.length) {
+      return original;
+    }
+    return recompressed;
+  } catch {
     return original;
   }
-  const width = Math.max(1, Math.round(image.naturalWidth * scale));
-  const height = Math.max(1, Math.round(image.naturalHeight * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return original;
-  const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
-  if (mime === "image/jpeg") {
-    ctx.fillStyle = "#141111";
-    ctx.fillRect(0, 0, width, height);
-  }
-  ctx.drawImage(image, 0, 0, width, height);
-  const optimized = canvas.toDataURL(mime, 0.86);
-  // Guard against large PNG outputs; switch to JPEG when the PNG stays heavy.
-  if (mime === "image/png" && optimized.length > 2_400_000) {
-    const flat = document.createElement("canvas");
-    flat.width = width;
-    flat.height = height;
-    const flatCtx = flat.getContext("2d");
-    if (flatCtx) {
-      flatCtx.fillStyle = "#141111";
-      flatCtx.fillRect(0, 0, width, height);
-      flatCtx.drawImage(image, 0, 0, width, height);
-      return flat.toDataURL("image/jpeg", 0.86);
-    }
-  }
-  return optimized;
 }
 
 export function pickImageFile(): Promise<File | null> {

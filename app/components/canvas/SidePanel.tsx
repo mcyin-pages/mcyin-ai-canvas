@@ -16,7 +16,7 @@ import type { CanvasAssetRecord, CanvasNode } from "../../lib/types";
 import { PROMPT_TEMPLATES } from "../../lib/constants";
 import { getNodeTitle } from "../../lib/graph";
 import { listAssets, putAsset, removeAsset, subscribeAssetsChanged } from "../../lib/storage";
-import { cx, fileStem, fileToOptimizedDataUrl, pickImageFile, uid } from "../../lib/utils";
+import { cx, fileStem, fileToLosslessDataUrl, pickImageFile, uid } from "../../lib/utils";
 import { getErrorMessage } from "../../lib/agnes";
 import { useToast } from "../../context/ToastContext";
 import type { CreatableNodeKind } from "./CanvasActionsContext";
@@ -125,7 +125,7 @@ export function SidePanel({
     if (!file) return;
     setUploading(true);
     try {
-      const dataUrl = await fileToOptimizedDataUrl(file);
+      const dataUrl = await fileToLosslessDataUrl(file);
       await putAsset({
         id: uid("asset"),
         name: fileStem(file.name),

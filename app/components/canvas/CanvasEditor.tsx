@@ -150,7 +150,7 @@ import { downloadProjectJson, putAsset } from "../../lib/storage";
 import {
   downloadUrl,
   fileStem,
-  fileToOptimizedDataUrl,
+  fileToLosslessDataUrl,
   pickImageFile,
   uid,
 } from "../../lib/utils";
@@ -991,7 +991,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       const file = await pickImageFile();
       if (!file) return;
       try {
-        const dataUrl = await fileToOptimizedDataUrl(file);
+        const dataUrl = await fileToLosslessDataUrl(file);
         updateNodeData(id, (current) => {
           const image = current as ImageNodeData;
           const previous = image.images?.length ? image.images : [];
@@ -1021,7 +1021,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
       const file = await pickImageFile();
       if (!file) return;
       try {
-        const dataUrl = await fileToOptimizedDataUrl(file);
+        const dataUrl = await fileToLosslessDataUrl(file);
         addUploadedImage(dataUrl, position);
         void rememberAsset(fileStem(file.name), dataUrl);
         toast("图片素材已添加到画布。", "success");
@@ -1108,7 +1108,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           const blob = await item.getType(imageType);
           const extension = imageType.split("/")[1] ?? "png";
           const file = new File([blob], `clipboard.${extension}`, { type: imageType });
-          const dataUrl = await fileToOptimizedDataUrl(file);
+          const dataUrl = await fileToLosslessDataUrl(file);
           addUploadedImage(dataUrl, position);
           toast("已从剪贴板添加图片。", "success");
           return;
@@ -1264,7 +1264,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
         for (const file of files) {
           if (file.type.startsWith("image/")) {
             try {
-              const dataUrl = await fileToOptimizedDataUrl(file);
+              const dataUrl = await fileToLosslessDataUrl(file);
               if (targetNode?.type === "image") {
                 updateNodeData(targetNode.id, (current) => {
                   const image = current as ImageNodeData;
