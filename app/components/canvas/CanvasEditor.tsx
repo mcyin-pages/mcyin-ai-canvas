@@ -23,7 +23,6 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
   type ReactFlowInstance,
-  type Viewport,
   type XYPosition,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -33,36 +32,22 @@ import {
   Download,
   Eraser,
   Group,
-  Hand,
   Image as ImageIcon,
-  Keyboard,
-  KeyRound,
   LayoutGrid,
-  ListChecks,
   LocateFixed,
-  Map as MapIcon,
   Maximize2,
-  Minus,
-  Moon,
-  MousePointer2,
   Package,
-  Palette,
-  PanelLeft,
   Plus,
-  Redo2,
-  ShieldCheck,
   Sparkles,
   StickyNote,
-  Sun,
   Trash2,
   Type,
-  Undo2,
   Ungroup,
   Upload,
   Video,
 } from "lucide-react";
 
-import { Brand, GithubMark, LogoMark } from "../Logo";
+import { LogoMark } from "../Logo";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Lightbox } from "./modals/Lightbox";
@@ -105,11 +90,8 @@ import type {
   VideoNodeData,
 } from "../../lib/types";
 import { getErrorMessage } from "../../lib/agnes";
-import { GITHUB_REPO_URL } from "../../lib/constants";
 import {
   NODE_ESTIMATES,
-  compactEdges,
-  compactNode,
   createImageNode,
   createNoteNode,
   createTextNode,
@@ -148,6 +130,16 @@ import { tidyCanvasLayout } from "../../lib/layout";
 import { useIsNarrow } from "../../lib/useIsNarrow";
 import { isEditableTarget } from "../../lib/shortcuts";
 import { downloadProjectJson, putAsset } from "../../lib/storage";
+import { autoSaveSignature, createProjectSnapshot } from "../../lib/canvas-save";
+import { resolveVisibleViewport } from "../../lib/canvas-viewport";
+import {
+  CanvasMainToolbar,
+  CanvasMultiSelectBar,
+  CanvasTopBar,
+  CanvasToolPalette,
+  CanvasViewControls,
+  type CanvasSaveState,
+} from "./CanvasChrome";
 import {
   downloadUrl,
   fileStem,
@@ -169,57 +161,7 @@ const edgeTypes = {
   disconnectable: DisconnectableEdge,
 };
 
-const nodeDataObjectIds = new WeakMap<object, number>();
-let nextNodeDataObjectId = 1;
-
-function objectIdentity(value: unknown): number {
-  if (!value || typeof value !== "object") return 0;
-  const key = value as object;
-  let id = nodeDataObjectIds.get(key);
-  if (!id) {
-    id = nextNodeDataObjectId;
-    nextNodeDataObjectId += 1;
-    nodeDataObjectIds.set(key, id);
-  }
-  return id;
-}
-
-/**
- * Cheap change detector for auto-save: ignores selection/measurement-only
- * updates and uses data object identity instead of re-serializing embedded images.
- */
-function autoSaveSignature(
-  nodes: CanvasNode[],
-  edges: CanvasEdge[],
-  name: string,
-  viewport: Viewport | undefined,
-  settings: ProjectSettings,
-): string {
-  const chunks: string[] = [
-    name.trim(),
-    `${viewport?.x ?? ""},${viewport?.y ?? ""},${viewport?.zoom ?? ""}`,
-    `${settings.backgroundMode ?? ""},${settings.showImageInfo ? 1 : 0},${settings.theme ?? ""}`,
-  ];
-  for (const node of nodes) {
-    chunks.push(
-      `n:${node.id}:${node.type}:${node.position.x},${node.position.y}:${node.width ?? ""}:${
-        node.height ?? ""
-      }:${node.hidden ? 1 : 0}:${node.zIndex ?? ""}:${node.style ? JSON.stringify(node.style) : ""}:${objectIdentity(
-        node.data,
-      )}`,
-    );
-  }
-  for (const edge of edges) {
-    chunks.push(
-      `e:${edge.id}:${edge.source}:${edge.target}:${edge.sourceHandle ?? ""}:${edge.targetHandle ?? ""}:${
-        edge.type ?? ""
-      }:${objectIdentity(edge.data)}`,
-    );
-  }
-  return chunks.join("|");
-}
-
-type SaveState = "saved" | "dirty" | "saving" | "error";
+type SaveState = CanvasSaveState;
 
 type ContextMenuState =
   | { type: "pane"; x: number; y: number; flow: XYPosition }
@@ -234,19 +176,6 @@ type CreateMenuState = {
   sourceNodeId?: string;
   targetNodeId?: string;
 };
-
-const TOOL_ITEMS: Array<{
-  kind: CreatableNodeKind;
-  label: string;
-  icon: typeof Type;
-  testId: string;
-  draggable: boolean;
-}> = [
-  { kind: "text", label: "文本生成", icon: Type, testId: "tool-text", draggable: true },
-  { kind: "image", label: "图片生成", icon: ImageIcon, testId: "tool-image", draggable: true },
-  { kind: "video", label: "视频生成", icon: Video, testId: "tool-video", draggable: true },
-  { kind: "note", label: "灵感便签", icon: StickyNote, testId: "tool-note", draggable: true },
-];
 
 export function CanvasEditor({ projectId }: { projectId: string }) {
   return (
@@ -469,51 +398,19 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     (instance: ReactFlowInstance<CanvasNode, CanvasEdge>) => {
       if (!needsViewportCheckRef.current) return;
       needsViewportCheckRef.current = false;
-      const currentNodes = nodesRef.current;
       const wrapper = wrapperRef.current;
-      if (!currentNodes.length || !wrapper) return;
-      const viewport = instance.getViewport();
-      const width = wrapper.clientWidth;
-      const height = wrapper.clientHeight;
-      if (!viewport.zoom || width <= 0 || height <= 0) return;
-
-      const viewLeft = -viewport.x / viewport.zoom;
-      const viewTop = -viewport.y / viewport.zoom;
-      const viewRight = viewLeft + width / viewport.zoom;
-      const viewBottom = viewTop + height / viewport.zoom;
-      const hasVisibleNode = currentNodes.some((node) => {
-        if (node.hidden) return false;
-        const nodeLeft = node.position.x;
-        const nodeTop = node.position.y;
-        const overlapX =
-          Math.min(nodeLeft + nodeWidth(node), viewRight) - Math.max(nodeLeft, viewLeft);
-        const overlapY =
-          Math.min(nodeTop + nodeHeight(node), viewBottom) - Math.max(nodeTop, viewTop);
-        // Require a reasonably tappable chunk of the node to be on screen.
-        return overlapX * viewport.zoom >= 36 && overlapY * viewport.zoom >= 36;
-      });
-      if (hasVisibleNode) return;
-
-      const bounds = nodeBounds(currentNodes);
-      const boundsWidth = Math.max(1, bounds.right - bounds.left);
-      const boundsHeight = Math.max(1, bounds.bottom - bounds.top);
-      const resolvePadding = (value: string, size: number) =>
-        value.endsWith("%") ? (parseFloat(value) / 100) * size : parseFloat(value) || 0;
-      const padTop = resolvePadding(fitPadding.top, height);
-      const padRight = resolvePadding(fitPadding.right, width);
-      const padBottom = resolvePadding(fitPadding.bottom, height);
-      const padLeft = resolvePadding(fitPadding.left, width);
-      const availableWidth = Math.max(1, width - padLeft - padRight);
-      const availableHeight = Math.max(1, height - padTop - padBottom);
-      const zoom = Math.min(
-        1,
-        Math.max(0.05, Math.min(availableWidth / boundsWidth, availableHeight / boundsHeight)),
+      if (!wrapper) return;
+      const nextViewport = resolveVisibleViewport(
+        nodesRef.current,
+        instance.getViewport(),
+        wrapper.clientWidth,
+        wrapper.clientHeight,
+        fitPadding,
       );
-      const x = padLeft + (availableWidth - boundsWidth * zoom) / 2 - bounds.left * zoom;
-      const y = padTop + (availableHeight - boundsHeight * zoom) / 2 - bounds.top * zoom;
+      if (!nextViewport) return;
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
-          void instance.setViewport({ x, y, zoom }, { duration: 0 });
+          void instance.setViewport(nextViewport, { duration: 0 });
         });
       });
     },
@@ -521,20 +418,19 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   );
 
   /* ------------------------------ Persistence ------------------------------ */
-  const buildSnapshot = useCallback((): Project => {
-    return {
-      id: projectId,
-      name: nameRef.current.trim() || "未命名画布",
-      createdAt: baseRef.current.createdAt,
-      updatedAt: Date.now(),
-      nodes: nodesRef.current.map(compactNode),
-      edges: compactEdges(edgesRef.current),
-      viewport: viewportRef.current,
-      template: baseRef.current.template,
-      forkedFrom: baseRef.current.forkedFrom,
-      settings: settingsRef.current,
-    };
-  }, [projectId]);
+  const buildSnapshot = useCallback(
+    (): Project =>
+      createProjectSnapshot({
+        projectId,
+        name: nameRef.current,
+        base: baseRef.current,
+        nodes: nodesRef.current,
+        edges: edgesRef.current,
+        viewport: viewportRef.current,
+        settings: settingsRef.current,
+      }),
+    [projectId],
+  );
 
   const flushSaveRef = useRef<() => Promise<void>>(async () => {});
 
@@ -2000,163 +1896,30 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           data-testid="canvas-surface"
         >
           {/* Top bar */}
-          <header className="absolute inset-x-0 top-0 z-30 flex h-[60px] items-center gap-2 border-b border-white/[0.06] bg-ink-950/72 px-3 backdrop-blur-xl sm:px-4">
-            <button
-              type="button"
-              onClick={() => setSidePanelOpen((value) => !value)}
-              aria-label={sidePanelOpen ? "收起创作面板" : "打开创作面板"}
-              title="创作面板：节点库 / 资产 / 提示词 / 搜索"
-              data-testid="toggle-side-panel"
-              aria-pressed={sidePanelOpen}
-              className={
-                sidePanelOpen
-                  ? "focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-brand-300/40 bg-brand-300/12 text-brand-200 transition"
-                  : "focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-ink-700/80 bg-ink-900/60 text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200"
-              }
-            >
-              <PanelLeft size={16} />
-            </button>
-            <div className="hidden md:block">
-              <Brand size={30} />
-            </div>
-            <div className="md:hidden">
-              <Brand size={30} compact />
-            </div>
-            <div className="mx-1 hidden h-5 w-px bg-ink-700 sm:block" />
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                onBlur={() => {
-                  if (!name.trim()) setName("未命名画布");
-                }}
-                maxLength={48}
-                aria-label="画布名称"
-                data-testid="project-name-input"
-                style={{ width: `${Math.min(30, Math.max(8, name.length * 1.08 + 2))}em` }}
-                className="focus-ring min-w-[8em] max-w-[38vw] truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13.5px] font-semibold text-cream outline-none transition hover:border-ink-700 hover:bg-ink-900/70 focus:border-brand-300/45 focus:bg-ink-900/85"
-              />
-              <span
-                data-testid="save-status"
-                title={saveTime ? `最近保存 ${saveTime}` : undefined}
-                className={
-                  saveState === "error"
-                    ? "hidden items-center gap-1.5 rounded-full border border-red-400/25 bg-red-500/10 px-2 py-1 text-[10.5px] text-red-200 sm:inline-flex"
-                    : "hidden items-center gap-1.5 rounded-full border border-ink-700/70 bg-ink-900/55 px-2 py-1 text-[10.5px] text-sand-400 sm:inline-flex"
-                }
-              >
-                <span
-                  className={
-                    saveState === "error"
-                      ? "h-1.5 w-1.5 rounded-full bg-red-400"
-                      : saveState === "saved"
-                        ? "h-1.5 w-1.5 rounded-full bg-emerald-400"
-                        : "h-1.5 w-1.5 animate-pulse rounded-full bg-brand-300"
-                  }
-                />
-                {saveLabel}
-              </span>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              <a
-                href={GITHUB_REPO_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="canvas-github-link"
-                aria-label="GitHub 仓库"
-                title="在 GitHub 查看源码"
-                className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-xl border border-ink-700/80 bg-ink-900/60 px-2.5 text-xs font-medium text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200"
-              >
-                <GithubMark size={14} />
-                <span className="hidden sm:inline">GitHub</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                data-testid="canvas-theme-toggle"
-                aria-label={theme === "light" ? "切换到深色模式" : "切换到浅色模式"}
-                title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"}
-                className="focus-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-ink-700/80 bg-ink-900/60 text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200"
-              >
-                {theme === "light" ? <Sun size={15} /> : <Moon size={15} />}
-              </button>
-              <button
-                type="button"
-                onClick={handleExport}
-                aria-label="导出项目 JSON"
-                title="导出项目 JSON（不含 API Key）"
-                data-testid="export-project"
-                className="focus-ring hidden h-9 w-9 items-center justify-center rounded-xl border border-ink-700/80 bg-ink-900/60 text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200 sm:inline-flex"
-              >
-                <Download size={15} />
-              </button>
-              <Link
-                to="/projects"
-                data-testid="nav-projects"
-                className="focus-ring hidden h-9 items-center gap-1.5 rounded-xl border border-ink-700/80 bg-ink-900/60 px-2.5 text-xs font-medium text-sand-300 transition hover:border-brand-300/40 hover:text-brand-200 lg:inline-flex"
-                title="我的画布"
-              >
-                <LayoutGrid size={14} />
-                我的画布
-              </Link>
-              <button
-                type="button"
-                onClick={() => openKeyDialog()}
-                data-testid="canvas-api-key"
-                className={
-                  hasKey
-                    ? "focus-ring inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/[0.07] px-2.5 text-xs font-medium text-emerald-200 transition hover:border-emerald-400/35"
-                    : "focus-ring inline-flex h-9 items-center gap-1.5 rounded-full border border-brand-300/35 bg-brand-300/10 px-2.5 text-xs font-medium text-brand-200 transition hover:bg-brand-300/15"
-                }
-                title={hasKey ? "API Key 已保存，点击管理" : "设置 API Key"}
-              >
-                {hasKey ? <ShieldCheck size={14} /> : <KeyRound size={14} />}
-                <span className="hidden xs:inline">{hasKey ? "API 已连接" : "设置 Key"}</span>
-              </button>
-            </div>
-          </header>
+          <CanvasTopBar
+            sidePanelOpen={sidePanelOpen}
+            onToggleSidePanel={() => setSidePanelOpen((value) => !value)}
+            name={name}
+            onNameChange={setName}
+            onNameBlur={() => {
+              if (!name.trim()) setName("未命名画布");
+            }}
+            saveState={saveState}
+            saveLabel={saveLabel}
+            saveTime={saveTime}
+            theme={theme}
+            onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onExport={handleExport}
+            hasKey={hasKey}
+            onOpenKeyDialog={() => openKeyDialog()}
+          />
 
           {/* Left tool palette */}
-          <aside
-            className="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-ink-600/80 bg-ink-850/90 p-1.5 shadow-[0_18px_50px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl max-sm:left-2 max-sm:gap-0.5 max-sm:p-1"
-            aria-label="节点工具栏"
-          >
-            {TOOL_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.kind}
-                  type="button"
-                  draggable={item.draggable}
-                  onDragStart={(event) => onDragStart(event, item.kind)}
-                  onClick={() => addNode(item.kind)}
-                  data-testid={item.testId}
-                  aria-label={`添加${item.label}节点`}
-                  className="group focus-ring relative flex h-10 w-10 items-center justify-center rounded-xl text-sand-300 transition hover:bg-ink-750 hover:text-brand-200 active:scale-95"
-                >
-                  <Icon size={17} />
-                  <span className="pointer-events-none absolute left-[calc(100%+12px)] hidden whitespace-nowrap rounded-lg border border-ink-600 bg-ink-800 px-2.5 py-1.5 text-[11px] font-medium text-sand-100 opacity-0 shadow-xl transition group-hover:opacity-100 sm:block">
-                    {item.label}
-                    <span className="ml-1.5 text-sand-500">点击或拖入</span>
-                  </span>
-                </button>
-              );
-            })}
-            <div className="my-0.5 h-px w-full bg-ink-700/80" />
-            <button
-              type="button"
-              onClick={() => void triggerUploadNew()}
-              data-testid="tool-upload"
-              aria-label="上传图片素材"
-              className="group focus-ring relative flex h-10 w-10 items-center justify-center rounded-xl text-sand-300 transition hover:bg-ink-750 hover:text-brand-200 active:scale-95"
-            >
-              <Upload size={17} />
-              <span className="pointer-events-none absolute left-[calc(100%+12px)] hidden whitespace-nowrap rounded-lg border border-ink-600 bg-ink-800 px-2.5 py-1.5 text-[11px] font-medium text-sand-100 opacity-0 shadow-xl transition group-hover:opacity-100 sm:block">
-                上传图片素材
-              </span>
-            </button>
-          </aside>
+          <CanvasToolPalette
+            onAddNode={addNode}
+            onDragStart={(event, kind) => onDragStart(event, kind)}
+            onUpload={() => void triggerUploadNew()}
+          />
 
           {/* React Flow canvas */}
           <ReactFlow
@@ -2347,144 +2110,34 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           )}
 
           {/* Bottom-center main toolbar */}
-          <div className="absolute bottom-[calc(16px_+_env(safe-area-inset-bottom))] left-1/2 z-20 flex max-w-[calc(100vw-12px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-xl border border-ink-600/85 bg-ink-850/90 p-1 shadow-[0_14px_40px_-18px_rgba(0,0,0,0.85)] backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {isNarrowScreen ? (
-              <button
-                type="button"
-                onClick={toggleMultiSelectMode}
-                data-testid="multi-select-toggle"
-                aria-label={multiSelectMode ? "退出多选模式" : "开启多选模式"}
-                aria-pressed={multiSelectMode}
-                title="多选模式：点选多个节点后打组、复制或删除"
-                className={
-                  multiSelectMode
-                    ? "focus-ring inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-brand-300/15 px-2 text-[11.5px] font-medium text-brand-200 transition"
-                    : "focus-ring inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium text-sand-200 transition hover:bg-ink-750 hover:text-brand-200"
-                }
-              >
-                <ListChecks size={14} />
-                多选
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setMultiSelectMode(false);
-                  setTool((current) => (current === "select" ? "pan" : "select"));
-                }}
-                data-testid="tool-toggle"
-                aria-label={tool === "select" ? "当前：选择 / 框选工具，点击切换为移动工具" : "当前：移动工具，点击切换为选择工具"}
-                title={
-                  tool === "select"
-                    ? "选择 / 框选工具（按住 Space 或 Ctrl 临时平移）"
-                    : "移动工具（按住 Space 或 Ctrl 临时框选）"
-                }
-                className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11.5px] font-medium text-sand-200 transition hover:bg-ink-750 hover:text-brand-200"
-              >
-                {effectiveTool === "select" ? <MousePointer2 size={14} /> : <Hand size={14} />}
-                <span className="hidden sm:inline">{effectiveTool === "select" ? "选择" : "移动"}</span>
-              </button>
-            )}
-            <div className="mx-0.5 h-5 w-px bg-ink-700" />
-            <button
-              type="button"
-              onClick={undo}
-              disabled={!canUndo}
-              aria-label="撤销"
-              title="撤销（Ctrl/Cmd+Z）"
-              data-testid="undo"
-              className="focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <Undo2 size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={redo}
-              disabled={!canRedo}
-              aria-label="重做"
-              title="重做（Ctrl/Cmd+Shift+Z）"
-              data-testid="redo"
-              className="focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <Redo2 size={14} />
-            </button>
-            <div className="mx-0.5 h-5 w-px bg-ink-700" />
-            <button
-              type="button"
-              onClick={() => {
-                if (singleSelected) focusNode(singleSelected.id);
-              }}
-              disabled={!singleSelected}
-              aria-label="居中聚焦选中节点"
-              title="居中聚焦选中节点"
-              data-testid="focus-selected"
-              className="focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <LocateFixed size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={groupSelection}
-              disabled={!canGroup}
-              aria-label="将选中节点打组"
-              title="打组（Ctrl/Cmd+G）"
-              data-testid="toolbar-group"
-              className="focus-ring hidden h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream disabled:cursor-not-allowed disabled:opacity-35 sm:flex"
-            >
-              <Group size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => ungroupSelection()}
-              disabled={!canUngroup}
-              aria-label="解散选中的组"
-              title="解散分组（Ctrl/Cmd+Shift+G）"
-              data-testid="toolbar-ungroup"
-              className="focus-ring hidden h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream disabled:cursor-not-allowed disabled:opacity-35 sm:flex"
-            >
-              <Ungroup size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={deleteSelection}
-              disabled={!hasDeletableSelection}
-              aria-label="删除选中内容"
-              title="删除选中节点或连线（Delete）"
-              data-testid="toolbar-delete"
-              className="focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-red-500/15 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <Trash2 size={14} />
-            </button>
-            <div className="mx-0.5 h-5 w-px bg-ink-700" />
-            <button
-              type="button"
-              onClick={tidyCanvas}
-              aria-label="整理画布"
-              title="整理画布：按连线自动排布节点并适应视图"
-              data-testid="tidy-canvas"
-              className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11.5px] font-medium text-sand-200 transition hover:bg-ink-750 hover:text-brand-200"
-            >
-              <LayoutGrid size={14} />
-              <span className="hidden sm:inline">整理画布</span>
-            </button>
-            <div className="mx-0.5 h-5 w-px bg-ink-700" />
-            <button
-              type="button"
-              data-appearance-toggle
-              onClick={() => setAppearanceOpen((value) => !value)}
-              aria-label="画布外观"
-              aria-pressed={appearanceOpen}
-              title="画布外观：主题 / 网格 / 图片信息"
-              data-testid="appearance-toggle"
-              className={
-                appearanceOpen
-                  ? "focus-ring flex h-8 w-8 items-center justify-center rounded-lg bg-brand-300/12 text-brand-200 transition"
-                  : "focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream"
-              }
-            >
-              <Palette size={14} />
-            </button>
-          </div>
+          <CanvasMainToolbar
+            isNarrowScreen={isNarrowScreen}
+            multiSelectMode={multiSelectMode}
+            onToggleMultiSelectMode={toggleMultiSelectMode}
+            tool={tool}
+            effectiveTool={effectiveTool}
+            onToggleTool={() => {
+              setMultiSelectMode(false);
+              setTool((current) => (current === "select" ? "pan" : "select"));
+            }}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={undo}
+            onRedo={redo}
+            hasSingleSelected={Boolean(singleSelected)}
+            onFocusSelected={() => {
+              if (singleSelected) focusNode(singleSelected.id);
+            }}
+            canGroup={canGroup}
+            canUngroup={canUngroup}
+            onGroup={groupSelection}
+            onUngroup={() => ungroupSelection()}
+            hasDeletableSelection={hasDeletableSelection}
+            onDeleteSelection={deleteSelection}
+            onTidy={tidyCanvas}
+            appearanceOpen={appearanceOpen}
+            onToggleAppearance={() => setAppearanceOpen((value) => !value)}
+          />
 
           {appearanceOpen && (
             <div className="absolute bottom-[calc(68px_+_env(safe-area-inset-bottom))] left-1/2 z-30 -translate-x-1/2">
@@ -2500,118 +2153,29 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
           )}
 
           {/* Zoom / view controls */}
-          <div className="absolute bottom-[calc(16px_+_env(safe-area-inset-bottom))] left-3 z-20 flex items-center gap-0.5 rounded-xl border border-ink-600/85 bg-ink-850/90 p-1 shadow-[0_14px_40px_-18px_rgba(0,0,0,0.85)] backdrop-blur-xl max-sm:bottom-[calc(78px_+_env(safe-area-inset-bottom))]">
-            <button
-              type="button"
-              onClick={() => void reactFlow.zoomOut({ duration: 160 })}
-              aria-label="缩小画布"
-              title="缩小"
-              data-testid="zoom-out"
-              className="focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream"
-            >
-              <Minus size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => void reactFlow.zoomTo(1, { duration: 200 })}
-              aria-label="重置缩放为 100%"
-              title="重置为 100%"
-              data-testid="zoom-reset"
-              className="focus-ring h-8 min-w-[50px] rounded-lg px-1 font-mono text-[11px] text-sand-200 transition hover:bg-ink-750"
-            >
-              {Math.round(viewportLive.zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              onClick={() => void reactFlow.zoomIn({ duration: 160 })}
-              aria-label="放大画布"
-              title="放大"
-              data-testid="zoom-in"
-              className="focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream"
-            >
-              <Plus size={14} />
-            </button>
-            <input
-              type="range"
-              min={5}
-              max={500}
-              step={1}
-              value={Math.round(viewportLive.zoom * 100)}
-              onChange={(event) => void reactFlow.zoomTo(Number(event.target.value) / 100, { duration: 0 })}
-              aria-label="缩放滑杆"
-              title="缩放滑杆"
-              data-testid="zoom-slider"
-              className="brand-range mx-1 hidden w-20 sm:block"
-            />
-            <div className="mx-0.5 h-5 w-px bg-ink-700" />
-            <button
-              type="button"
-              onClick={() => void reactFlow.fitView({ padding: fitPadding, duration: 300, maxZoom: 1 })}
-              aria-label="适应画布"
-              title="适应画布"
-              data-testid="fit-view"
-              className="focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream"
-            >
-              <Maximize2 size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMiniMap((value) => !value)}
-              aria-label={showMiniMap ? "隐藏小地图" : "显示小地图"}
-              aria-pressed={showMiniMap}
-              title={showMiniMap ? "隐藏小地图" : "显示小地图"}
-              data-testid="toggle-minimap"
-              className={
-                showMiniMap
-                  ? "focus-ring flex h-8 w-8 items-center justify-center rounded-lg bg-brand-300/12 text-brand-200 transition hover:bg-brand-300/20 max-sm:hidden"
-                  : "focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream max-sm:hidden"
-              }
-            >
-              <MapIcon size={14} />
-            </button>
-            <div className="mx-0.5 h-5 w-px bg-ink-700 max-sm:hidden" />
-            <button
-              type="button"
-              onClick={() => setHelpOpen(true)}
-              aria-label="画布指南与快捷键"
-              title="画布指南与快捷键"
-              data-testid="open-help"
-              className="focus-ring hidden h-8 w-8 items-center justify-center rounded-lg text-sand-300 transition hover:bg-ink-750 hover:text-cream sm:flex"
-            >
-              <Keyboard size={15} />
-            </button>
-          </div>
+          <CanvasViewControls
+            zoomPercent={Math.round(viewportLive.zoom * 100)}
+            onZoomOut={() => void reactFlow.zoomOut({ duration: 160 })}
+            onZoomReset={() => void reactFlow.zoomTo(1, { duration: 200 })}
+            onZoomIn={() => void reactFlow.zoomIn({ duration: 160 })}
+            onZoomChange={(percent) => void reactFlow.zoomTo(percent / 100, { duration: 0 })}
+            onFitView={() => void reactFlow.fitView({ padding: fitPadding, duration: 300, maxZoom: 1 })}
+            showMiniMap={showMiniMap}
+            onToggleMiniMap={() => setShowMiniMap((value) => !value)}
+            onOpenHelp={() => setHelpOpen(true)}
+          />
 
           {/* Touch multi-select hint / actions */}
           {multiSelectMode && (
-            <div
-              data-testid="multi-select-bar"
-              className="absolute left-1/2 top-[68px] z-30 flex max-w-[calc(100vw-16px)] -translate-x-1/2 items-center gap-1 rounded-full border border-brand-300/40 bg-ink-850/95 py-1 pl-3 pr-1 text-[11.5px] font-medium text-sand-200 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.9)] backdrop-blur-xl"
-            >
-              <ListChecks size={13} className="shrink-0 text-brand-300" />
-              <span className="whitespace-nowrap px-1" data-testid="multi-select-count">
-                多选模式 · 已选 {selectedNodes.length} 个
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (nodes.length > 0 && selectedNodes.length === nodes.length) clearSelection();
-                  else selectAll();
-                }}
-                data-testid="multi-select-all"
-                className="focus-ring inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full px-2 text-[11.5px] text-brand-200 transition hover:bg-brand-300/12"
-              >
-                {nodes.length > 0 && selectedNodes.length === nodes.length ? "取消全选" : "全选"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setMultiSelectMode(false)}
-                data-testid="multi-select-done"
-                className="focus-ring inline-flex h-7 shrink-0 items-center rounded-full bg-brand-300 px-2.5 text-[11.5px] font-semibold text-ink-950 transition hover:brightness-105"
-              >
-                完成
-              </button>
-            </div>
+            <CanvasMultiSelectBar
+              selectedCount={selectedNodes.length}
+              totalCount={nodes.length}
+              onToggleAll={() => {
+                if (nodes.length > 0 && selectedNodes.length === nodes.length) clearSelection();
+                else selectAll();
+              }}
+              onDone={() => setMultiSelectMode(false)}
+            />
           )}
 
           {/* Center-bottom hint */}

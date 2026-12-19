@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   Database,
-  Eraser,
   ExternalLink,
   Eye,
   EyeOff,
@@ -19,12 +18,14 @@ import { SiteFooter } from "../components/SiteFooter";
 import { Button } from "../components/ui/Button";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { LogoMark } from "../components/Logo";
+import { StorageCleanupCard } from "../components/settings/StorageCleanupCard";
 import { useApiKey } from "../context/ApiKeyContext";
 import { useProjects } from "../context/ProjectsContext";
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage, validateApiKey } from "../lib/agnes";
 import { AGNES_BASE_URL, AGNES_DOCS, API_KEY_STORAGE_KEY, MODELS } from "../lib/constants";
+import { formatBytes } from "../lib/format";
 import {
   cleanupBrowserStorage,
   getStorageBreakdown,
@@ -34,14 +35,6 @@ import type { Route } from "./+types/settings";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "设置 · 小殷AI画布" }];
-}
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
-  const value = bytes / 1024 ** index;
-  return `${value >= 100 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
 }
 
 export default function SettingsPage() {
@@ -384,74 +377,15 @@ export default function SettingsPage() {
                     </div>
                   </dl>
 
-                  <div
-                    className="mt-4 rounded-xl border border-ink-700/75 bg-ink-900/40 px-4 py-4"
-                    data-testid="settings-storage-cleanup"
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <Eraser size={14} className="text-brand-300" />
-                          <div className="text-[12.5px] font-medium text-sand-100">存储占用清理</div>
-                        </div>
-                        <p className="mt-1 text-[11.5px] leading-relaxed text-sand-500">
-                          清理未被任何画布引用的素材、重复素材、残留的本地缓存与浏览器缓存；不会删除画布或仍在使用的内容。
-                        </p>
-                        {breakdown ? (
-                          <>
-                            <div className="mt-3 grid gap-2 text-[11.5px] sm:grid-cols-3">
-                              <div className="rounded-lg border border-ink-700/70 bg-ink-950/35 px-3 py-2">
-                                <div className="text-sand-500">画布数据</div>
-                                <div className="mt-0.5 font-medium text-sand-200" data-testid="settings-project-bytes">
-                                  {breakdown.projectCount} 个 · {formatBytes(breakdown.projectBytes)}
-                                </div>
-                              </div>
-                              <div className="rounded-lg border border-ink-700/70 bg-ink-950/35 px-3 py-2">
-                                <div className="text-sand-500">素材库</div>
-                                <div className="mt-0.5 font-medium text-sand-200" data-testid="settings-asset-bytes">
-                                  {breakdown.assetCount} 个 · {formatBytes(breakdown.assetBytes)}
-                                </div>
-                              </div>
-                              <div className="rounded-lg border border-ink-700/70 bg-ink-950/35 px-3 py-2">
-                                <div className="text-sand-500">缓存与残留</div>
-                                <div className="mt-0.5 font-medium text-sand-200">
-                                  {formatBytes(breakdown.fallbackBytes)}
-                                  {breakdown.cacheCount > 0 ? ` · ${breakdown.cacheCount} 个缓存` : ""}
-                                </div>
-                              </div>
-                            </div>
-                            <p
-                              className={`mt-2.5 text-[11.5px] ${hasCleanable ? "text-emerald-300" : "text-sand-500"}`}
-                              data-testid="settings-cleanable-summary"
-                            >
-                              {hasCleanable
-                                ? `可清理：${cleanableParts.join(" · ")}${
-                                    cleanableBytes > 0 ? `，素材与残留约 ${formatBytes(cleanableBytes)}` : ""
-                                  }`
-                                : "当前没有可清理的冗余数据。"}
-                            </p>
-                          </>
-                        ) : (
-                          <p className="mt-2.5 text-[11.5px] text-sand-500">
-                            {analyzingStorage ? "正在分析存储占用与可清理空间…" : "无法读取本地存储明细。"}
-                          </p>
-                        )}
-                      </div>
-                      <div className="shrink-0">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          leftIcon={<Eraser size={13} />}
-                          loading={cleaning}
-                          disabled={analyzingStorage || !breakdown || !hasCleanable}
-                          onClick={() => setConfirmCleanup(true)}
-                          data-testid="settings-cleanup-storage"
-                        >
-                          清理可释放空间
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
+                                    <StorageCleanupCard
+                    breakdown={breakdown}
+                    analyzing={analyzingStorage}
+                    hasCleanable={hasCleanable}
+                    cleanableParts={cleanableParts}
+                    cleanableBytes={cleanableBytes}
+                    cleaning={cleaning}
+                    onCleanup={() => setConfirmCleanup(true)}
+                  />
 
                   <div className="mt-4 flex flex-col gap-3 rounded-xl border border-red-400/15 bg-red-500/[0.04] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
                     <div>
