@@ -26,13 +26,50 @@ const VOLATILE_KEYS = new Set([
 const HISTORY_LIMIT = 50;
 const COALESCE_WINDOW_MS = 1200;
 
+const sanitizedDataCache = new WeakMap<object, CanvasNodeData>();
+const dataSignatureCache = new WeakMap<object, string>();
+
 function sanitizeData(data: CanvasNodeData): CanvasNodeData {
   const source = data as Record<string, unknown>;
+  if (source && typeof source === "object") {
+    const cached = sanitizedDataCache.get(source);
+    if (cached) return cached;
+  }
   const copy: Record<string, unknown> = { ...source };
   const status = source.status;
   for (const key of VOLATILE_KEYS) delete copy[key];
   if (status === "success") copy.status = "success";
-  return copy as CanvasNodeData;
+  const sanitized = copy as CanvasNodeData;
+  if (source && typeof source === "object") sanitizedDataCache.set(source, sanitized);
+  return sanitized;
+}
+
+/**
+ * Node data can contain multi-megabyte base64 images. Serializing it on every
+ * drag frame or keystroke was a major bottleneck, so signatures are computed
+ * once per immutable data object and reused while only position/selection changes.
+ */
+function hashString(text: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x1000193;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    h1 = Math.imul(h1 ^ code, 0x01000193);
+    h2 = Math.imul(h2 ^ code, 0x85ebca6b);
+  }
+  return `${text.length}:${(h1 >>> 0).toString(36)}:${(h2 >>> 0).toString(36)}`;
+}
+
+function dataSignature(data: CanvasNodeData): string {
+  const source = data as unknown as object;
+  if (source && typeof source === "object") {
+    const cached = dataSignatureCache.get(source);
+    if (cached !== undefined) return cached;
+  }
+  const text = JSON.stringify(data) ?? "";
+  const signature = hashString(text);
+  if (source && typeof source === "object") dataSignatureCache.set(source, signature);
+  return signature;
 }
 
 export function snapshotGraph(nodes: CanvasNode[], edges: CanvasEdge[]): GraphSnapshot {
@@ -63,7 +100,36 @@ export function cloneSnapshot(snapshot: GraphSnapshot): GraphSnapshot {
 }
 
 export function graphKey(snapshot: GraphSnapshot): string {
-  return JSON.stringify(snapshot);
+  const parts: string[] = ["v2"];
+  for (const node of snapshot.nodes) {
+    parts.push(
+      [
+        node.id,
+        node.type ?? "",
+        node.position.x,
+        node.position.y,
+        node.width ?? "",
+        node.height ?? "",
+        node.style ? JSON.stringify(node.style) : "",
+        dataSignature(node.data),
+      ].join("\u0001"),
+    );
+  }
+  parts.push("\u0002");
+  for (const edge of snapshot.edges) {
+    parts.push(
+      [
+        edge.id,
+        edge.source,
+        edge.target,
+        edge.sourceHandle ?? "",
+        edge.targetHandle ?? "",
+        edge.type ?? "",
+        edge.data ? JSON.stringify(edge.data) : "",
+      ].join("\u0001"),
+    );
+  }
+  return parts.join("\u0002");
 }
 
 type DataOnlyChange = { key: string } | null;
@@ -87,7 +153,7 @@ function detectDataOnlyChange(previous: GraphSnapshot, next: GraphSnapshot): Dat
     if (a.id !== b.id || a.type !== b.type) return null;
     if (a.position.x !== b.position.x || a.position.y !== b.position.y) return null;
     if (JSON.stringify(a.style) !== JSON.stringify(b.style)) return null;
-    if (JSON.stringify(a.data) !== JSON.stringify(b.data)) {
+    if (dataSignature(a.data) !== dataSignature(b.data)) {
       if (changedNodeId !== null) return null;
       changedNodeId = a.id;
     }

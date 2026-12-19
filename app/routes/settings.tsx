@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   Database,
+  Eraser,
   ExternalLink,
   Eye,
   EyeOff,
@@ -24,6 +25,11 @@ import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage, validateApiKey } from "../lib/agnes";
 import { AGNES_BASE_URL, AGNES_DOCS, API_KEY_STORAGE_KEY, MODELS } from "../lib/constants";
+import {
+  cleanupBrowserStorage,
+  getStorageBreakdown,
+  type StorageBreakdown,
+} from "../lib/storage";
 import type { Route } from "./+types/settings";
 
 export function meta({}: Route.MetaArgs) {
@@ -40,7 +46,7 @@ function formatBytes(bytes: number): string {
 
 export default function SettingsPage() {
   const { apiKey, hasKey, saveApiKey, clearApiKey } = useApiKey();
-  const { metas, ready, clearAll } = useProjects();
+  const { metas, ready, clearAll, refresh } = useProjects();
   const { toast } = useToast();
   const { theme, setTheme } = useTheme();
 
@@ -49,8 +55,13 @@ export default function SettingsPage() {
   const [keyError, setKeyError] = useState("");
   const [testing, setTesting] = useState(false);
   const [storageUsage, setStorageUsage] = useState<string>("正在估算…");
+  const [breakdown, setBreakdown] = useState<StorageBreakdown | null>(null);
+  const [analyzingStorage, setAnalyzingStorage] = useState(true);
+  const [storageRefreshKey, setStorageRefreshKey] = useState(0);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [confirmCleanup, setConfirmCleanup] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
 
   useEffect(() => {
     setDraftKey(apiKey);
@@ -62,22 +73,44 @@ export default function SettingsPage() {
       try {
         if (navigator.storage?.estimate) {
           const result = await navigator.storage.estimate();
-          if (cancelled) return;
-          const usage = result.usage ?? 0;
-          const quota = result.quota ?? 0;
-          setStorageUsage(quota > 0 ? `${formatBytes(usage)} / ${formatBytes(quota)}` : formatBytes(usage));
-          return;
+          if (!cancelled) {
+            const usage = result.usage ?? 0;
+            const quota = result.quota ?? 0;
+            setStorageUsage(quota > 0 ? `${formatBytes(usage)} / ${formatBytes(quota)}` : formatBytes(usage));
+          }
+        } else if (!cancelled) {
+          setStorageUsage("浏览器未提供估算信息");
         }
       } catch {
-        // Ignore estimation failures.
+        if (!cancelled) setStorageUsage("浏览器未提供估算信息");
       }
-      if (!cancelled) setStorageUsage("浏览器未提供估算信息");
+    }
+    async function analyze() {
+      setAnalyzingStorage(true);
+      try {
+        const next = await getStorageBreakdown();
+        if (!cancelled) setBreakdown(next);
+      } catch {
+        if (!cancelled) setBreakdown(null);
+      } finally {
+        if (!cancelled) setAnalyzingStorage(false);
+      }
     }
     void estimate();
+    void analyze();
     return () => {
       cancelled = true;
     };
-  }, [metas.length]);
+  }, [metas.length, storageRefreshKey]);
+
+  const cleanableParts: string[] = [];
+  if (breakdown?.unusedAssetCount) cleanableParts.push(`${breakdown.unusedAssetCount} 个未使用素材`);
+  if (breakdown?.duplicateAssetCount) cleanableParts.push(`${breakdown.duplicateAssetCount} 个重复素材`);
+  if (breakdown && breakdown.cleanableFallbackBytes > 0) cleanableParts.push("残留本地缓存");
+  if (breakdown?.cacheCount) cleanableParts.push(`${breakdown.cacheCount} 个浏览器缓存`);
+  const cleanableBytes = breakdown ? breakdown.cleanableAssetBytes + breakdown.cleanableFallbackBytes : 0;
+  const hasCleanable = cleanableBytes > 0 || (breakdown?.cacheCount ?? 0) > 0;
+  const hasAnyLocalData = metas.length > 0 || (breakdown?.assetCount ?? 0) > 0;
 
   const cleanedKey = draftKey.trim();
   const maskedKey = apiKey.length > 10 ? `${apiKey.slice(0, 5)}••••••••${apiKey.slice(-4)}` : apiKey ? "••••••••" : "";
@@ -141,12 +174,38 @@ export default function SettingsPage() {
     setClearing(true);
     try {
       await clearAll();
-      toast("已清空全部画布数据。", "success");
+      toast("已清空全部画布与素材数据。", "success");
       setConfirmClear(false);
+      setStorageRefreshKey((value) => value + 1);
     } catch (error) {
       toast(`清空失败：${getErrorMessage(error)}`, "error");
     } finally {
       setClearing(false);
+    }
+  }
+
+  async function handleCleanupStorage() {
+    if (cleaning) return;
+    setCleaning(true);
+    try {
+      const result = await cleanupBrowserStorage();
+      await refresh();
+      const parts: string[] = [];
+      if (result.removedAssets > 0) parts.push(`${result.removedAssets} 个未使用或重复素材`);
+      if (result.removedFallbackKeys > 0) parts.push(`${result.removedFallbackKeys} 个残留本地缓存`);
+      if (result.clearedCaches > 0) parts.push(`${result.clearedCaches} 个浏览器缓存`);
+      const freed = result.removedAssetBytes + result.removedFallbackBytes;
+      if (parts.length > 0) {
+        toast(`已清理 ${parts.join("、")}${freed > 0 ? `，释放约 ${formatBytes(freed)}` : ""}。`, "success");
+      } else {
+        toast("没有可清理的冗余数据。", "info");
+      }
+      setConfirmCleanup(false);
+      setStorageRefreshKey((value) => value + 1);
+    } catch (error) {
+      toast(`清理失败：${getErrorMessage(error)}`, "error");
+    } finally {
+      setCleaning(false);
     }
   }
 
@@ -300,11 +359,17 @@ export default function SettingsPage() {
                   </div>
                 </div>
                 <div className="px-5 py-5 sm:px-6">
-                  <dl className="grid gap-3 sm:grid-cols-3">
+                  <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-xl border border-ink-700/75 bg-ink-900/55 px-4 py-3">
                       <dt className="text-[11px] text-sand-500">画布数量</dt>
                       <dd className="mt-1 font-display text-xl font-semibold text-cream" data-testid="settings-project-count">
                         {ready ? metas.length : "…"}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl border border-ink-700/75 bg-ink-900/55 px-4 py-3">
+                      <dt className="text-[11px] text-sand-500">素材库数量</dt>
+                      <dd className="mt-1 font-display text-xl font-semibold text-cream" data-testid="settings-asset-count">
+                        {breakdown ? breakdown.assetCount : "…"}
                       </dd>
                     </div>
                     <div className="rounded-xl border border-ink-700/75 bg-ink-900/55 px-4 py-3">
@@ -318,6 +383,76 @@ export default function SettingsPage() {
                       </dd>
                     </div>
                   </dl>
+
+                  <div
+                    className="mt-4 rounded-xl border border-ink-700/75 bg-ink-900/40 px-4 py-4"
+                    data-testid="settings-storage-cleanup"
+                  >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <Eraser size={14} className="text-brand-300" />
+                          <div className="text-[12.5px] font-medium text-sand-100">存储占用清理</div>
+                        </div>
+                        <p className="mt-1 text-[11.5px] leading-relaxed text-sand-500">
+                          清理未被任何画布引用的素材、重复素材、残留的本地缓存与浏览器缓存；不会删除画布或仍在使用的内容。
+                        </p>
+                        {breakdown ? (
+                          <>
+                            <div className="mt-3 grid gap-2 text-[11.5px] sm:grid-cols-3">
+                              <div className="rounded-lg border border-ink-700/70 bg-ink-950/35 px-3 py-2">
+                                <div className="text-sand-500">画布数据</div>
+                                <div className="mt-0.5 font-medium text-sand-200" data-testid="settings-project-bytes">
+                                  {breakdown.projectCount} 个 · {formatBytes(breakdown.projectBytes)}
+                                </div>
+                              </div>
+                              <div className="rounded-lg border border-ink-700/70 bg-ink-950/35 px-3 py-2">
+                                <div className="text-sand-500">素材库</div>
+                                <div className="mt-0.5 font-medium text-sand-200" data-testid="settings-asset-bytes">
+                                  {breakdown.assetCount} 个 · {formatBytes(breakdown.assetBytes)}
+                                </div>
+                              </div>
+                              <div className="rounded-lg border border-ink-700/70 bg-ink-950/35 px-3 py-2">
+                                <div className="text-sand-500">缓存与残留</div>
+                                <div className="mt-0.5 font-medium text-sand-200">
+                                  {formatBytes(breakdown.fallbackBytes)}
+                                  {breakdown.cacheCount > 0 ? ` · ${breakdown.cacheCount} 个缓存` : ""}
+                                </div>
+                              </div>
+                            </div>
+                            <p
+                              className={`mt-2.5 text-[11.5px] ${hasCleanable ? "text-emerald-300" : "text-sand-500"}`}
+                              data-testid="settings-cleanable-summary"
+                            >
+                              {hasCleanable
+                                ? `可清理：${cleanableParts.join(" · ")}${
+                                    cleanableBytes > 0 ? `，素材与残留约 ${formatBytes(cleanableBytes)}` : ""
+                                  }`
+                                : "当前没有可清理的冗余数据。"}
+                            </p>
+                          </>
+                        ) : (
+                          <p className="mt-2.5 text-[11.5px] text-sand-500">
+                            {analyzingStorage ? "正在分析存储占用与可清理空间…" : "无法读取本地存储明细。"}
+                          </p>
+                        )}
+                      </div>
+                      <div className="shrink-0">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<Eraser size={13} />}
+                          loading={cleaning}
+                          disabled={analyzingStorage || !breakdown || !hasCleanable}
+                          onClick={() => setConfirmCleanup(true)}
+                          data-testid="settings-cleanup-storage"
+                        >
+                          清理可释放空间
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="mt-4 flex flex-col gap-3 rounded-xl border border-red-400/15 bg-red-500/[0.04] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <div className="text-[12.5px] font-medium text-sand-100">清空全部画布</div>
@@ -327,7 +462,7 @@ export default function SettingsPage() {
                       variant="danger"
                       size="sm"
                       leftIcon={<Trash2 size={13} />}
-                      disabled={!ready || metas.length === 0}
+                      disabled={!ready || !hasAnyLocalData}
                       onClick={() => setConfirmClear(true)}
                       data-testid="settings-clear-projects"
                     >
@@ -469,7 +604,13 @@ export default function SettingsPage() {
         description={
           <>
             将永久删除当前浏览器中保存的全部{" "}
-            <span className="font-medium text-cream">{metas.length}</span> 张画布及其节点、生成结果。
+            <span className="font-medium text-cream">{metas.length}</span> 张画布
+            {breakdown && breakdown.assetCount > 0 ? (
+              <>
+                {" "}及 <span className="font-medium text-cream">{breakdown.assetCount}</span> 个素材库素材
+              </>
+            ) : null}
+            ，包含节点与生成结果。
             <span className="mt-2 block text-sand-500">此操作不可恢复，API Key 不会被一并清除。</span>
           </>
         }
@@ -481,6 +622,38 @@ export default function SettingsPage() {
         }}
         onConfirm={() => void handleClearAllProjects()}
         testId="clear-all-projects-dialog"
+      />
+
+      <ConfirmDialog
+        open={confirmCleanup}
+        title="清理浏览器存储？"
+        description={
+          <>
+            {cleanableParts.length > 0 ? (
+              <>
+                将清理 <span className="font-medium text-cream">{cleanableParts.join("、")}</span>
+                {cleanableBytes > 0 ? (
+                  <>
+                    ，预计释放约 <span className="font-medium text-cream">{formatBytes(cleanableBytes)}</span>
+                  </>
+                ) : null}
+                。
+              </>
+            ) : (
+              "将清理冗余的素材与缓存。"
+            )}
+            <span className="mt-2 block text-sand-500">
+              未被引用的素材库素材会被删除，仍被画布使用的素材和所有画布都会保留；此操作不可撤销。
+            </span>
+          </>
+        }
+        confirmLabel="确认清理"
+        loading={cleaning}
+        onClose={() => {
+          if (!cleaning) setConfirmCleanup(false);
+        }}
+        onConfirm={() => void handleCleanupStorage()}
+        testId="cleanup-storage-dialog"
       />
     </div>
   );

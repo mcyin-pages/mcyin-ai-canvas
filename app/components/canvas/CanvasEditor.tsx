@@ -23,6 +23,7 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
   type ReactFlowInstance,
+  type Viewport,
   type XYPosition,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -168,6 +169,56 @@ const edgeTypes = {
   disconnectable: DisconnectableEdge,
 };
 
+const nodeDataObjectIds = new WeakMap<object, number>();
+let nextNodeDataObjectId = 1;
+
+function objectIdentity(value: unknown): number {
+  if (!value || typeof value !== "object") return 0;
+  const key = value as object;
+  let id = nodeDataObjectIds.get(key);
+  if (!id) {
+    id = nextNodeDataObjectId;
+    nextNodeDataObjectId += 1;
+    nodeDataObjectIds.set(key, id);
+  }
+  return id;
+}
+
+/**
+ * Cheap change detector for auto-save: ignores selection/measurement-only
+ * updates and uses data object identity instead of re-serializing embedded images.
+ */
+function autoSaveSignature(
+  nodes: CanvasNode[],
+  edges: CanvasEdge[],
+  name: string,
+  viewport: Viewport | undefined,
+  settings: ProjectSettings,
+): string {
+  const chunks: string[] = [
+    name.trim(),
+    `${viewport?.x ?? ""},${viewport?.y ?? ""},${viewport?.zoom ?? ""}`,
+    `${settings.backgroundMode ?? ""},${settings.showImageInfo ? 1 : 0},${settings.theme ?? ""}`,
+  ];
+  for (const node of nodes) {
+    chunks.push(
+      `n:${node.id}:${node.type}:${node.position.x},${node.position.y}:${node.width ?? ""}:${
+        node.height ?? ""
+      }:${node.hidden ? 1 : 0}:${node.zIndex ?? ""}:${node.style ? JSON.stringify(node.style) : ""}:${objectIdentity(
+        node.data,
+      )}`,
+    );
+  }
+  for (const edge of edges) {
+    chunks.push(
+      `e:${edge.id}:${edge.source}:${edge.target}:${edge.sourceHandle ?? ""}:${edge.targetHandle ?? ""}:${
+        edge.type ?? ""
+      }:${objectIdentity(edge.data)}`,
+    );
+  }
+  return chunks.join("|");
+}
+
 type SaveState = "saved" | "dirty" | "saving" | "error";
 
 type ContextMenuState =
@@ -262,6 +313,7 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   });
   const loadedRef = useRef(false);
   const skipNextDirtyRef = useRef(false);
+  const lastAutoSaveSignatureRef = useRef<string>("");
   const needsViewportCheckRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
   const savingRef = useRef(false);
@@ -534,10 +586,14 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     if (loadState !== "ready" || !loadedRef.current) return;
+    const signature = autoSaveSignature(nodes, edges, name, viewport, settings);
     if (skipNextDirtyRef.current) {
       skipNextDirtyRef.current = false;
+      lastAutoSaveSignatureRef.current = signature;
       return;
     }
+    if (signature === lastAutoSaveSignatureRef.current) return;
+    lastAutoSaveSignatureRef.current = signature;
     scheduleSave();
   }, [nodes, edges, name, viewport, settings, loadState, scheduleSave]);
 

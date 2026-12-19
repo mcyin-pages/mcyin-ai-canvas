@@ -10,8 +10,8 @@ import {
 import type { Project, ProjectMeta, ProjectTemplate } from "../lib/types";
 import {
   clearAllProjects,
-  loadAllProjects,
   loadProject,
+  loadProjectMetas,
   putProject,
   removeProject,
 } from "../lib/storage";
@@ -52,8 +52,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const projects = await loadAllProjects();
-      setMetas(sortMetas(projects.map(projectToMeta)));
+      const storedMetas = await loadProjectMetas();
+      setMetas(sortMetas(storedMetas));
     } catch {
       setMetas([]);
     } finally {
