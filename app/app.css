@@ -303,6 +303,7 @@ button:disabled {
   border-radius: 4px;
   padding: 1px 2px;
   margin: 0 2px;
+  white-space: nowrap;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
