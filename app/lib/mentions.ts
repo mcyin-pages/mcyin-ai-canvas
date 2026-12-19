@@ -11,6 +11,8 @@ export type MentionCandidate = {
   subtitle: string;
   /** Raw token inserted into the prompt instead of a `@[title](nodeId)` node mention. */
   insertText?: string;
+  /** Media URL preview for raw-token candidates such as `<Picture N>` / `<Audio N>`. */
+  previewUrl?: string;
 };
 
 export type ResolvedMentions = {

@@ -66,6 +66,7 @@ export function ImageConfigPanel({ id, data }: { id: string; data: ImageNodeData
             url.startsWith("data:") ? "本地图片" : truncate(url.replace(/^https?:\/\//, ""), 42)
           }`,
           insertText: `<Picture ${pictureNumber}>`,
+          previewUrl: url,
         };
       }),
     [refs, data.uploadedUrl],

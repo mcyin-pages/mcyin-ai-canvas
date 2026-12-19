@@ -42,6 +42,7 @@ export function TextConfigPanel({ id, data }: { id: string; data: TextNodeData }
             url.startsWith("data:") ? "本地图片" : truncate(url.replace(/^https?:\/\//, ""), 42)
           }`,
           insertText: `<Picture ${pictureNumber}>`,
+          previewUrl: url,
         };
       }),
     [refs],

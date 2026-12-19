@@ -204,6 +204,7 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
         kind: "picture",
         subtitle: `<Picture ${pictureNumber}> · ${truncate(url.replace(/^https?:\/\//, ""), 42)}`,
         insertText: `<Picture ${pictureNumber}>`,
+        previewUrl: url,
       });
     }
     for (let index = 0; index < referencePreview.audios.length; index += 1) {
@@ -214,6 +215,7 @@ export function VideoConfigPanel({ id, data }: { id: string; data: VideoNodeData
         kind: "audio",
         subtitle: `<Audio ${index + 1}> · ${truncate(url.replace(/^https?:\/\//, ""), 42)}`,
         insertText: `<Audio ${index + 1}>`,
+        previewUrl: url,
       });
     }
     return list;
