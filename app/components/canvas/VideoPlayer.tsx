@@ -1,5 +1,17 @@
-import { useEffect, useState, type SyntheticEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import "@videojs/react/video/skin.css";
+import { I18nProvider, LoopButton, Tooltip } from "@videojs/react";
+import zhCN from "@videojs/react/i18n/locales/zh-CN";
+import { LoopIcon } from "@videojs/react/icons";
 import { Video, VideoPlayer, VideoSkin } from "@videojs/react/video";
 import { cx } from "../../lib/utils";
 
@@ -16,6 +28,43 @@ function parseAspect(value?: string): string | undefined {
   return value.replace(":", " / ");
 }
 
+/** Replace the browser/player cast control with a looping toggle. */
+function LoopControl() {
+  return (
+    <Tooltip.Root side="top">
+      <Tooltip.Trigger
+        render={
+          <LoopButton className="media-button mcyin-loop-button">
+            <LoopIcon className="media-button-icon" />
+          </LoopButton>
+        }
+      />
+      <Tooltip.Popup className="media-popup media-popup-safe-area media-popup-transition media-popup-surface media-tooltip">
+        <Tooltip.Label />
+      </Tooltip.Popup>
+    </Tooltip.Root>
+  );
+}
+
+function LoopControlPortal({ hostRef }: { hostRef: RefObject<HTMLDivElement | null> }) {
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    setTarget(hostRef.current?.querySelector<HTMLElement>(".video-controls-top-controls") ?? null);
+  }, [hostRef]);
+
+  if (!target) return null;
+  return createPortal(<LoopControl />, target);
+}
+
+function VideoFallback(): ReactNode {
+  return (
+    <a href="https://videojs.org/help" target="_blank" rel="noreferrer">
+      视频无法播放？查看帮助
+    </a>
+  );
+}
+
 /**
  * Video.js 10 React player wrapper. Video.js 10 is the current official line,
  * where React apps consume the `@videojs/react` package rather than the legacy
@@ -24,6 +73,7 @@ function parseAspect(value?: string): string | undefined {
 export function CanvasVideoPlayer({ src, title, initialAspect, className }: CanvasVideoPlayerProps) {
   const fallbackAspect = parseAspect(initialAspect) ?? "16 / 9";
   const [aspectRatio, setAspectRatio] = useState(fallbackAspect);
+  const playerHostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setAspectRatio(fallbackAspect);
@@ -37,18 +87,26 @@ export function CanvasVideoPlayer({ src, title, initialAspect, className }: Canv
   }
 
   return (
-    <div className={cx("w-full overflow-hidden rounded-xl", className)} data-testid="canvas-video-player">
-      <VideoPlayer key={src}>
-        <VideoSkin className="mcyin-video-skin w-full" style={{ aspectRatio }}>
-          <Video
-            src={src}
-            title={title}
-            playsInline
-            preload="metadata"
-            onLoadedMetadata={handleLoadedMetadata}
-          />
-        </VideoSkin>
-      </VideoPlayer>
+    <div
+      ref={playerHostRef}
+      className={cx("w-full overflow-hidden rounded-xl", className)}
+      data-testid="canvas-video-player"
+    >
+      <I18nProvider locale="zh-CN" translations={zhCN}>
+        <VideoPlayer key={src}>
+          <VideoSkin className="mcyin-video-skin w-full" style={{ aspectRatio }}>
+            <Video
+              src={src}
+              title={title}
+              playsInline
+              preload="metadata"
+              fallback={<VideoFallback />}
+              onLoadedMetadata={handleLoadedMetadata}
+            />
+            <LoopControlPortal hostRef={playerHostRef} />
+          </VideoSkin>
+        </VideoPlayer>
+      </I18nProvider>
     </div>
   );
 }

@@ -1029,6 +1029,20 @@ html[data-theme="light"] .mcyin-video-skin .video-controls-center-play {
   object-fit: contain;
   background: var(--media-background);
 }
+.mcyin-video-skin .media-cast-button {
+  display: none !important;
+}
+.mcyin-video-skin .mcyin-loop-button {
+  order: -1;
+}
+.mcyin-video-skin .mcyin-loop-button[data-loop="true"] {
+  background-color: var(--media-primary);
+  color: var(--media-primary-foreground);
+}
+.mcyin-video-skin .mcyin-loop-button[data-loop="true"]:hover {
+  background-color: var(--media-primary);
+  color: var(--media-primary-foreground);
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
