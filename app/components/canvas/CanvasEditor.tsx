@@ -1856,6 +1856,9 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             onClose={() => setSidePanelOpen(false)}
             onAddNode={(kind) => {
               addNode(kind);
+              // On mobile the side panel is a full-height drawer that covers
+              // the canvas, so dismiss it after creating a node.
+              if (isNarrowScreen) setSidePanelOpen(false);
             }}
             onAddImage={(dataUrl) => {
               addUploadedImage(dataUrl);
