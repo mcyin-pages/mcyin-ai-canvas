@@ -523,6 +523,31 @@ html[data-theme="light"] .react-flow__attribution a {
   color: #847263 !important;
 }
 
+/* Keep brand-coloured text and primary/selected button labels readable in light mode. */
+html[data-theme="light"] .text-ink-950 {
+  color: #241a12;
+}
+html[data-theme="light"] .text-brand-100 {
+  color: #7a4708;
+}
+html[data-theme="light"] .text-brand-200 {
+  color: #8a5208;
+}
+html[data-theme="light"] .text-brand-300 {
+  color: #96570a;
+}
+
+.appearance-option-active {
+  background: rgba(250, 213, 81, 0.16);
+  color: var(--color-brand-200);
+  box-shadow: inset 0 0 0 1px rgba(250, 213, 81, 0.42);
+}
+html[data-theme="light"] .appearance-option-active {
+  background: #f7dfa4;
+  color: #4f2f06;
+  box-shadow: inset 0 0 0 1.5px #c2861c;
+}
+
 /* Range slider */
 input[type="range"].brand-range {
   appearance: none;

@@ -43,7 +43,7 @@ export function CanvasAppearancePanel({
               data-testid={`theme-${value}`}
               className={cx(
                 "focus-ring inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-[11.5px] transition",
-                active ? "bg-brand-300/15 text-brand-200 shadow-sm" : "text-sand-400 hover:text-sand-100",
+                active ? "appearance-option-active font-semibold" : "text-sand-400 hover:text-sand-100",
               )}
             >
               <Icon size={13} />
@@ -65,7 +65,7 @@ export function CanvasAppearancePanel({
               data-testid={`background-${value}`}
               className={cx(
                 "focus-ring inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-[11.5px] transition",
-                active ? "bg-brand-300/15 text-brand-200 shadow-sm" : "text-sand-400 hover:text-sand-100",
+                active ? "appearance-option-active font-semibold" : "text-sand-400 hover:text-sand-100",
               )}
             >
               <Icon size={13} />

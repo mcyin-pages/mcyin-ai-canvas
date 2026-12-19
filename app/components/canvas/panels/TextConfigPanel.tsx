@@ -2,11 +2,12 @@ import { Brain, LoaderCircle, Sparkles, Square } from "lucide-react";
 import { useMemo } from "react";
 import type { TextNodeData } from "../../../lib/types";
 import { MAX_TEXT_OUTPUT_TOKENS, MODELS } from "../../../lib/constants";
-import { getIncomingSources } from "../../../lib/graph";
-import { cx, formatElapsed } from "../../../lib/utils";
+import { getIncomingInfo, getIncomingSources } from "../../../lib/graph";
+import { resolvePromptMentions, type MentionCandidate } from "../../../lib/mentions";
+import { cx, formatElapsed, truncate } from "../../../lib/utils";
 import { useCanvasActions, useCanvasGraph } from "../CanvasActionsContext";
 import { PromptTextarea } from "../PromptTextarea";
-import { NodeError } from "../nodes/NodeShell";
+import { CountBadge, NodeError } from "../nodes/NodeShell";
 import { RequestPreviewButton } from "./RequestPreviewModal";
 import { UpstreamList } from "./UpstreamList";
 
@@ -14,13 +15,45 @@ export function TextConfigPanel({ id, data }: { id: string; data: TextNodeData }
   const { updateNodeData, runTextNode, cancelNodeRun, openRequestPreview } = useCanvasActions();
   const { nodes, edges } = useCanvasGraph();
   const sources = useMemo(() => getIncomingSources(nodes, edges, id), [nodes, edges, id]);
+  const mentions = useMemo(() => resolvePromptMentions(data.prompt, nodes), [data.prompt, nodes]);
+  const incoming = useMemo(
+    () => getIncomingInfo(nodes, edges, id, mentions.referencedIds),
+    [nodes, edges, id, mentions],
+  );
+  const refs = useMemo(() => {
+    const mentionUrls = mentions.extraImages.map((item) => item.url);
+    return Array.from(
+      new Set(
+        [...incoming.imageUrls, ...mentionUrls].filter((value): value is string => Boolean(value)),
+      ),
+    );
+  }, [incoming.imageUrls, mentions.extraImages]);
+  // Reference images become `@` candidates as <Picture N>, matching the order
+  // sent to the text API (connected images, then mention images).
+  const pictureMentionCandidates = useMemo<MentionCandidate[]>(
+    () =>
+      refs.map((url, index) => {
+        const pictureNumber = index + 1;
+        return {
+          id: `image-reference-${index}`,
+          title: `参考图片 ${pictureNumber}`,
+          kind: "picture",
+          subtitle: `<Picture ${pictureNumber}> · ${
+            url.startsWith("data:") ? "本地图片" : truncate(url.replace(/^https?:\/\//, ""), 42)
+          }`,
+          insertText: `<Picture ${pictureNumber}>`,
+        };
+      }),
+    [refs],
+  );
   const running = data.status === "running";
 
   return (
     <div className="space-y-2.5" data-testid={`text-panel-${id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-[11.5px] font-semibold text-sand-100">文本生成配置</div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {refs.length > 0 && <CountBadge>参考 {refs.length} 张</CountBadge>}
           <span className="font-mono text-[9.5px] text-sand-500">{MODELS.text}</span>
           <RequestPreviewButton nodeId={id} onClick={() => openRequestPreview(id)} />
         </div>
@@ -32,10 +65,12 @@ export function TextConfigPanel({ id, data }: { id: string; data: TextNodeData }
         nodeId={id}
         value={data.prompt}
         onChange={(value) => updateNodeData(id, { prompt: value })}
-        placeholder="输入你想生成的文案、脚本或问题；输入 @ 可引用上游节点，留空时会基于连线内容或图片发挥。"
+        placeholder="输入你想生成的文案、脚本或问题；输入 @ 可引用参考图片 <Picture N> 或上游节点，留空时会基于连线内容或图片发挥。"
         ariaLabel="文本提示词"
         testId={`text-prompt-${id}`}
         rows={3}
+        allowedKinds={["note", "text"]}
+        extraCandidates={pictureMentionCandidates}
       />
 
       <div className="flex items-center justify-between gap-2">
