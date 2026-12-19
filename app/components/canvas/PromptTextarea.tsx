@@ -1,4 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import { FileText, Group, Image as ImageIcon, Music, StickyNote } from "lucide-react";
 import type { CanvasNode, ImageNodeData, NoteNodeData, TextNodeData } from "../../lib/types";
@@ -29,8 +39,279 @@ type TokenPreview = {
 };
 
 type PromptSegment =
-  | { type: "text"; value: string }
-  | { type: "token"; raw: string; tokenKind: "mention" | "picture" | "audio"; end: number; preview: TokenPreview };
+  | { type: "text"; value: string; start: number; end: number }
+  | {
+      type: "token";
+      raw: string;
+      tokenKind: "mention" | "picture" | "audio";
+      start: number;
+      end: number;
+      preview: TokenPreview;
+    };
+
+type OverlayCaret = {
+  left: number;
+  top: number;
+  height: number;
+};
+
+type OverlaySelectionBox = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+type MirrorSegmentInfo = {
+  el: HTMLElement;
+  start: number;
+  end: number;
+  node: Text | null;
+  token: boolean;
+};
+
+function collectMirrorSegments(root: HTMLElement) {
+  const elements = root.querySelectorAll<HTMLElement>("[data-prompt-seg]");
+  let offset = 0;
+  const segments: MirrorSegmentInfo[] = [];
+  elements.forEach((el) => {
+    const text = el.textContent ?? "";
+    const first = el.firstChild;
+    segments.push({
+      el,
+      start: offset,
+      end: offset + text.length,
+      node: first && first.nodeType === Node.TEXT_NODE ? (first as Text) : null,
+      token: el.dataset.promptSeg !== "text",
+    });
+    offset += text.length;
+  });
+  return { segments, total: offset };
+}
+
+function collapsedRangeBox(node: Text, offset: number, origin: DOMRect): OverlaySelectionBox | null {
+  const safeOffset = Math.max(0, Math.min(offset, node.length));
+  const range = document.createRange();
+  range.setStart(node, safeOffset);
+  range.setEnd(node, safeOffset);
+  const rect = range.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return null;
+  return {
+    left: rect.left - origin.left,
+    top: rect.top - origin.top,
+    width: rect.width,
+    height: rect.height,
+  };
+}
+
+function measureDirectCaret(
+  origin: DOMRect,
+  segments: MirrorSegmentInfo[],
+  total: number,
+  rawIndex: number,
+  fallbackHeight: number,
+): OverlayCaret | null {
+  if (total === 0) return null;
+  const index = Math.max(0, Math.min(rawIndex, total));
+  for (const segment of segments) {
+    if (index < segment.start || index > segment.end) continue;
+    if (segment.token) {
+      const rect = segment.el.getBoundingClientRect();
+      const localLeft = rect.left - origin.left;
+      const localTop = rect.top - origin.top;
+      const glyph = segment.node
+        ? collapsedRangeBox(
+            segment.node,
+            Math.max(0, Math.min(index - segment.start, segment.node.length)),
+            origin,
+          )
+        : null;
+      const top = glyph?.top ?? localTop;
+      const height = glyph?.height || fallbackHeight;
+      if (index === segment.start) {
+        return { left: localLeft - 1, top, height };
+      }
+      if (index === segment.end) {
+        return { left: localLeft + rect.width + 1, top, height };
+      }
+      if (glyph) {
+        return { left: glyph.left, top: glyph.top, height: glyph.height || fallbackHeight };
+      }
+      return { left: localLeft, top: localTop, height: fallbackHeight };
+    }
+    if (segment.node) {
+      const box = collapsedRangeBox(segment.node, index - segment.start, origin);
+      if (box) {
+        return { left: box.left, top: box.top, height: box.height || fallbackHeight };
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+function measureCaretAt(
+  root: HTMLElement,
+  segments: MirrorSegmentInfo[],
+  total: number,
+  rawIndex: number,
+  value: string,
+): OverlayCaret | null {
+  const origin = root.getBoundingClientRect();
+  const lineHeight = Number.parseFloat(window.getComputedStyle(root).lineHeight) || 20;
+  const caretHeight = Math.min(16, lineHeight);
+  const index = Math.max(0, Math.min(rawIndex, total));
+  if (total === 0) {
+    return { left: 0, top: Math.max(0, (lineHeight - caretHeight) / 2), height: caretHeight };
+  }
+  const direct = measureDirectCaret(origin, segments, total, index, caretHeight);
+  if (direct && direct.height > 0) return direct;
+  // Chrome returns an empty rect for offsets sitting on an empty line between newlines.
+  for (let probe = index - 1; probe >= 0; probe -= 1) {
+    const previous = measureDirectCaret(origin, segments, total, probe, caretHeight);
+    if (previous && previous.height > 0) {
+      const breaks = (value.slice(probe, index).match(/\n/g) || []).length;
+      return {
+        left: 0,
+        top: previous.top + lineHeight * Math.max(1, breaks),
+        height: caretHeight,
+      };
+    }
+  }
+  for (let probe = index + 1; probe <= total; probe += 1) {
+    const next = measureDirectCaret(origin, segments, total, probe, caretHeight);
+    if (next && next.height > 0) {
+      const breaks = (value.slice(index, probe).match(/\n/g) || []).length;
+      return {
+        left: 0,
+        top: Math.max(0, next.top - lineHeight * Math.max(1, breaks)),
+        height: caretHeight,
+      };
+    }
+  }
+  return { left: 0, top: Math.max(0, (lineHeight - caretHeight) / 2), height: caretHeight };
+}
+
+function measureAllCaretPositions(
+  root: HTMLElement,
+  segments: MirrorSegmentInfo[],
+  total: number,
+  value: string,
+) {
+  const origin = root.getBoundingClientRect();
+  const lineHeight = Number.parseFloat(window.getComputedStyle(root).lineHeight) || 20;
+  const caretHeight = Math.min(16, lineHeight);
+  const positions: OverlayCaret[] = [];
+  for (let index = 0; index <= total; index += 1) {
+    const direct = measureDirectCaret(origin, segments, total, index, caretHeight);
+    if (direct && direct.height > 0) {
+      positions.push(direct);
+      continue;
+    }
+    let resolved: OverlayCaret | null = null;
+    for (let probe = index - 1; probe >= 0; probe -= 1) {
+      const previous = positions[probe];
+      if (previous) {
+        const breaks = (value.slice(probe, index).match(/\n/g) || []).length;
+        resolved = {
+          left: 0,
+          top: previous.top + lineHeight * Math.max(1, breaks),
+          height: caretHeight,
+        };
+        break;
+      }
+    }
+    if (!resolved) {
+      const fallback = measureCaretAt(root, segments, total, index, value);
+      resolved = fallback ?? {
+        left: 0,
+        top: Math.max(0, (lineHeight - caretHeight) / 2),
+        height: caretHeight,
+      };
+    }
+    positions.push(resolved);
+  }
+  return positions;
+}
+
+function indexFromPoint(
+  root: HTMLElement,
+  positions: OverlayCaret[],
+  clientX: number,
+  clientY: number,
+) {
+  const origin = root.getBoundingClientRect();
+  const x = clientX - origin.left;
+  const y = clientY - origin.top;
+  let bestIndex = 0;
+  let bestScore = Number.POSITIVE_INFINITY;
+  positions.forEach((rect, index) => {
+    const vertical =
+      y < rect.top ? rect.top - y : y > rect.top + rect.height ? y - (rect.top + rect.height) : 0;
+    const score = vertical * 80 + Math.abs(x - rect.left);
+    if (score < bestScore) {
+      bestScore = score;
+      bestIndex = index;
+    }
+  });
+  return bestIndex;
+}
+
+function measureSelectionBoxes(
+  root: HTMLElement,
+  segments: MirrorSegmentInfo[],
+  start: number,
+  end: number,
+) {
+  if (start >= end) return [];
+  const origin = root.getBoundingClientRect();
+  const boxes: OverlaySelectionBox[] = [];
+  for (const segment of segments) {
+    const segmentStart = Math.max(start, segment.start);
+    const segmentEnd = Math.min(end, segment.end);
+    if (segmentStart >= segmentEnd || !segment.node) continue;
+    const range = document.createRange();
+    range.setStart(segment.node, segmentStart - segment.start);
+    range.setEnd(segment.node, segmentEnd - segment.start);
+    for (const rect of Array.from(range.getClientRects())) {
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      boxes.push({
+        left: rect.left - origin.left,
+        top: rect.top - origin.top,
+        width: rect.width,
+        height: rect.height,
+      });
+    }
+  }
+  return boxes;
+}
+
+function overlayCaretEqual(a: OverlayCaret | null, b: OverlayCaret | null) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    Math.abs(a.left - b.left) < 0.1 &&
+    Math.abs(a.top - b.top) < 0.1 &&
+    Math.abs(a.height - b.height) < 0.1
+  );
+}
+
+function selectionBoxesEqual(a: OverlaySelectionBox[], b: OverlaySelectionBox[]) {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    const left = a[index];
+    const right = b[index];
+    if (
+      Math.abs(left.left - right.left) >= 0.1 ||
+      Math.abs(left.top - right.top) >= 0.1 ||
+      Math.abs(left.width - right.width) >= 0.1 ||
+      Math.abs(left.height - right.height) >= 0.1
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function normalizeRawToken(value: string) {
   return value.replace(/\s+/g, "").toLowerCase();
@@ -245,12 +526,18 @@ export function PromptTextarea({
   );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mirrorContentRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ anchor: number; positions: OverlayCaret[] } | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
+  const [caret, setCaret] = useState<OverlayCaret | null>(null);
+  const [selectionBoxes, setSelectionBoxes] = useState<OverlaySelectionBox[]>([]);
   const [trigger, setTrigger] = useState<{ start: number; query: string } | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [hoveredToken, setHoveredToken] = useState<{
     preview: TokenPreview;
     rect: { left: number; top: number; bottom: number; right: number };
   } | null>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
   const candidates = useMemo<MentionCandidate[]>(() => {
     const sources = getIncomingSources(nodes, edges, nodeId);
@@ -312,11 +599,12 @@ export function PromptTextarea({
     const regex = new RegExp(TOKEN_REGEX.source, TOKEN_REGEX.flags);
     let match: RegExpExecArray | null;
     while ((match = regex.exec(value)) !== null) {
-      if (match.index > lastIndex) {
-        result.push({ type: "text", value: value.slice(lastIndex, match.index) });
+      const start = match.index;
+      if (start > lastIndex) {
+        result.push({ type: "text", value: value.slice(lastIndex, start), start: lastIndex, end: start });
       }
       const raw = match[0];
-      const end = match.index + raw.length;
+      const end = start + raw.length;
       if (match[1] !== undefined && match[2] !== undefined) {
         const label = match[1];
         const referencedId = match[2];
@@ -324,6 +612,7 @@ export function PromptTextarea({
           type: "token",
           raw,
           tokenKind: "mention",
+          start,
           end,
           preview: buildMentionPreview(
             nodeById.get(referencedId),
@@ -340,6 +629,7 @@ export function PromptTextarea({
           type: "token",
           raw,
           tokenKind: "picture",
+          start,
           end,
           preview: buildRawTokenPreview("picture", number, candidate),
         });
@@ -350,6 +640,7 @@ export function PromptTextarea({
           type: "token",
           raw,
           tokenKind: "audio",
+          start,
           end,
           preview: buildRawTokenPreview("audio", number, candidate),
         });
@@ -357,7 +648,7 @@ export function PromptTextarea({
       lastIndex = end;
     }
     if (lastIndex < value.length) {
-      result.push({ type: "text", value: value.slice(lastIndex) });
+      result.push({ type: "text", value: value.slice(lastIndex), start: lastIndex, end: value.length });
     }
     return result;
   }, [value, nodes, allowMediaMentions, rawTokenCandidates, upstreamMentionIds]);
@@ -375,12 +666,68 @@ export function PromptTextarea({
     setActiveIndex(0);
   }, [trigger?.query, trigger?.start]);
 
+  const syncOverlay = useCallback(() => {
+    const textarea = textareaRef.current;
+    const content = mirrorContentRef.current;
+    if (!textarea || !content || document.activeElement !== textarea) {
+      setCaret(null);
+      setSelectionBoxes((previous) => (previous.length ? [] : previous));
+      return;
+    }
+    const { segments: layoutSegments, total } = collectMirrorSegments(content);
+    const start = textarea.selectionStart ?? 0;
+    const end = textarea.selectionEnd ?? 0;
+    const nextBoxes = measureSelectionBoxes(content, layoutSegments, start, end);
+    setSelectionBoxes((previous) =>
+      selectionBoxesEqual(previous, nextBoxes) ? previous : nextBoxes,
+    );
+    if (start === end) {
+      const nextCaret = measureCaretAt(content, layoutSegments, total, start, valueRef.current);
+      setCaret((previous) => (overlayCaretEqual(previous, nextCaret) ? previous : nextCaret));
+    } else {
+      setCaret(null);
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    syncOverlay();
+  }, [value, isFocused, syncOverlay]);
+
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        syncOverlay();
+      });
+    };
+    const handleSelectionChange = () => {
+      if (document.activeElement === textarea) schedule();
+    };
+    document.addEventListener("selectionchange", handleSelectionChange);
+    textarea.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => schedule()) : null;
+    observer?.observe(textarea);
+    return () => {
+      document.removeEventListener("selectionchange", handleSelectionChange);
+      textarea.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      observer?.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [syncOverlay]);
+
   useEffect(() => {
     const textarea = textareaRef.current;
     const mirrorContent = mirrorContentRef.current;
     if (!textarea || !mirrorContent) return;
     mirrorContent.style.transform = `translate(${-textarea.scrollLeft}px, ${-textarea.scrollTop}px)`;
-  }, [value]);
+  }, [value, isFocused]);
 
   useEffect(() => {
     if (!hoveredToken) return;
@@ -400,6 +747,57 @@ export function PromptTextarea({
     const mirrorContent = mirrorContentRef.current;
     if (!textarea || !mirrorContent) return;
     mirrorContent.style.transform = `translate(${-textarea.scrollLeft}px, ${-textarea.scrollTop}px)`;
+  }
+
+  function handleTextareaPointerDown(event: ReactPointerEvent<HTMLTextAreaElement>) {
+    if (event.button !== 0) return;
+    const textarea = event.currentTarget;
+    const content = mirrorContentRef.current;
+    if (!content) return;
+    event.preventDefault();
+    textarea.focus();
+    const { segments: layoutSegments, total } = collectMirrorSegments(content);
+    const positions = measureAllCaretPositions(content, layoutSegments, total, valueRef.current);
+    const index = indexFromPoint(content, positions, event.clientX, event.clientY);
+    if (event.shiftKey) {
+      const anchor = textarea.selectionStart ?? index;
+      textarea.setSelectionRange(
+        Math.min(anchor, index),
+        Math.max(anchor, index),
+        index >= anchor ? "forward" : "backward",
+      );
+      syncOverlay();
+      return;
+    }
+    textarea.setSelectionRange(index, index);
+    syncOverlay();
+    dragRef.current = { anchor: index, positions };
+    const pointerId = event.pointerId;
+    const handleMove = (moveEvent: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || moveEvent.pointerId !== pointerId) return;
+      if (moveEvent.pointerType === "mouse" && !(moveEvent.buttons & 1)) return;
+      const currentContent = mirrorContentRef.current;
+      if (!currentContent) return;
+      const target = indexFromPoint(currentContent, drag.positions, moveEvent.clientX, moveEvent.clientY);
+      textarea.setSelectionRange(
+        Math.min(drag.anchor, target),
+        Math.max(drag.anchor, target),
+        target >= drag.anchor ? "forward" : "backward",
+      );
+      syncOverlay();
+    };
+    const finishDrag = (finishEvent: PointerEvent) => {
+      if (finishEvent.pointerId !== pointerId) return;
+      dragRef.current = null;
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", finishDrag);
+      window.removeEventListener("pointercancel", finishDrag);
+      syncOverlay();
+    };
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
   }
 
   function updateTrigger(nextValue: string, caret: number | null) {
@@ -444,6 +842,7 @@ export function PromptTextarea({
       const position = trigger.start + token.length;
       textarea?.focus();
       textarea?.setSelectionRange(position, position);
+      syncOverlay();
     });
   }
 
@@ -495,8 +894,14 @@ export function PromptTextarea({
         value={value}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
+        onPointerDown={handleTextareaPointerDown}
         onScroll={syncMirrorScroll}
-        onBlur={() => setTrigger(null)}
+        onFocus={() => setIsFocused(true)}
+        onBlur={() => {
+          setIsFocused(false);
+          setTrigger(null);
+          dragRef.current = null;
+        }}
         placeholder={placeholder}
         aria-label={ariaLabel}
         data-testid={testId}
@@ -504,16 +909,38 @@ export function PromptTextarea({
         spellCheck={false}
         className="node-textarea prompt-token-textarea"
       />
-      {value ? (
+      {value || isFocused ? (
         <div aria-hidden="true" className="prompt-token-mirror">
           <div ref={mirrorContentRef} className="prompt-token-mirror-content">
+            {selectionBoxes.length > 0 ? (
+              <div className="prompt-selection-layer">
+                {selectionBoxes.map((box, index) => (
+                  <span
+                    key={`selection-${index}`}
+                    className="prompt-selection-rect"
+                    style={{
+                      left: box.left,
+                      top: box.top,
+                      width: box.width,
+                      height: box.height,
+                    }}
+                  />
+                ))}
+              </div>
+            ) : null}
             {segments.map((segment, index) => {
               if (segment.type === "text") {
-                return <span key={`text-${index}`}>{segment.value}</span>;
+                return (
+                  <span key={`text-${index}`} data-prompt-seg="text">
+                    {segment.value}
+                  </span>
+                );
               }
               return (
                 <span
                   key={`token-${index}`}
+                  data-prompt-seg={segment.tokenKind}
+                  data-prompt-start={segment.start}
                   data-testid={`prompt-token-${nodeId}-${index}`}
                   data-token-kind={segment.tokenKind}
                   data-token-valid={segment.preview.valid ? "true" : "false"}
@@ -530,7 +957,9 @@ export function PromptTextarea({
                   }}
                   onMouseLeave={() => setHoveredToken(null)}
                   onMouseDown={(event) => {
+                    if (event.button !== 0) return;
                     event.preventDefault();
+                    event.stopPropagation();
                     const textarea = textareaRef.current;
                     if (!textarea) return;
                     textarea.focus();
@@ -539,12 +968,19 @@ export function PromptTextarea({
                       : segment.end;
                     textarea.setSelectionRange(start, segment.end);
                     setTrigger(null);
+                    window.requestAnimationFrame(() => syncOverlay());
                   }}
                 >
                   {segment.raw}
                 </span>
               );
             })}
+            {isFocused && caret ? (
+              <span
+                className="prompt-caret"
+                style={{ left: caret.left, top: caret.top, height: caret.height }}
+              />
+            ) : null}
           </div>
         </div>
       ) : null}

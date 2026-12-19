@@ -270,8 +270,16 @@ button:disabled {
 }
 .node-textarea.prompt-token-textarea {
   color: transparent !important;
-  caret-color: var(--color-cream);
+  caret-color: transparent !important;
   scrollbar-width: none;
+}
+.node-textarea.prompt-token-textarea::selection {
+  color: transparent;
+  background: transparent;
+}
+.node-textarea.prompt-token-textarea::-moz-selection {
+  color: transparent;
+  background: transparent;
 }
 .node-textarea.prompt-token-textarea::-webkit-scrollbar {
   display: none;
@@ -296,13 +304,59 @@ button:disabled {
   pointer-events: none;
 }
 .prompt-token-mirror-content {
+  position: relative;
   min-height: 100%;
   will-change: transform;
 }
+.prompt-token-mirror-content > span[data-prompt-seg] {
+  position: relative;
+  z-index: 1;
+}
+.prompt-selection-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.prompt-selection-rect {
+  position: absolute;
+  display: block;
+  border-radius: 3px;
+  background: rgba(250, 213, 81, 0.24);
+  pointer-events: none;
+}
+html[data-theme="light"] .prompt-selection-rect {
+  background: rgba(180, 120, 20, 0.22);
+}
+.prompt-caret {
+  position: absolute;
+  z-index: 2;
+  width: 1.5px;
+  margin-left: -0.75px;
+  border-radius: 999px;
+  background: var(--color-cream);
+  pointer-events: none;
+  animation: prompt-caret-blink 1.05s step-end infinite;
+}
+@keyframes prompt-caret-blink {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompt-caret {
+    animation: none;
+  }
+}
 .prompt-token {
-  border-radius: 4px;
-  padding: 1px 2px;
-  margin: 0 2px;
+  border-radius: 5px;
+  padding: 2px 4px;
+  margin: 0 4px;
   white-space: nowrap;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
