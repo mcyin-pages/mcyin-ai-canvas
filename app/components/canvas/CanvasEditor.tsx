@@ -171,7 +171,8 @@ type SaveState = "saved" | "dirty" | "saving" | "error";
 type ContextMenuState =
   | { type: "pane"; x: number; y: number; flow: XYPosition }
   | { type: "node"; x: number; y: number; nodeId: string }
-  | { type: "edge"; x: number; y: number; edgeId: string };
+  | { type: "edge"; x: number; y: number; edgeId: string }
+  | { type: "selection"; x: number; y: number; count: number };
 
 type CreateMenuState = {
   x: number;
@@ -275,7 +276,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
     x: number;
     y: number;
   } | null>(null);
-  const boxSelectingRef = useRef(false);
 
   nodesRef.current = nodes;
   edgesRef.current = edges;
@@ -1406,15 +1406,18 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
   const handleCanvasContextMenuCapture = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target : null;
     const selectionActive =
-      boxSelectingRef.current ||
-      Boolean(target?.closest(".react-flow__pane.selection, .react-flow__selection"));
-    if (!selectionActive) return;
-    // Right-clicking while dragging a marquee selection must not open a browser or
-    // canvas context menu, nor interrupt the ongoing box selection.
-    event.preventDefault();
-    event.stopPropagation();
-    setContextMenu(null);
-    setCreateMenu(null);
+      (event.buttons & 1) === 1 || Boolean(target?.closest(".react-flow__selection"));
+    if (selectionActive) {
+      // Right-clicking while dragging a marquee selection must not open a browser or
+      // canvas context menu, nor interrupt the ongoing box selection. The pane keeps
+      // its `.selection` tool class after the drag ends, so only the live selection
+      // rectangle / held primary button counts as an active drag.
+      event.preventDefault();
+      event.stopPropagation();
+      setContextMenu(null);
+      setCreateMenu(null);
+      return;
+    }
   }, []);
 
   const handleWrapperDoubleClick = useCallback(
@@ -2115,15 +2118,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             onNodeDragStart={handleNodeDragStart}
             onNodeDragStop={handleNodeDragStop}
             onMoveEnd={(_, nextViewport) => setViewport(nextViewport)}
-            onSelectionStart={() => {
-              boxSelectingRef.current = true;
-              setContextMenu(null);
-              setCreateMenu(null);
-              setAppearanceOpen(false);
-            }}
-            onSelectionEnd={() => {
-              boxSelectingRef.current = false;
-            }}
             onInit={handleFlowInit}
             onNodeMouseEnter={(_, node) => {
               if (isDragging) return;
@@ -2133,6 +2127,14 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             onNodeMouseLeave={(_, node) => handleNodeMouseLeave(node.id)}
             onNodeContextMenu={(event, node) => handleNodeContextMenu(event, node)}
             onEdgeContextMenu={(event, edge) => handleEdgeContextMenu(event, edge)}
+            onSelectionContextMenu={(event, selected) => {
+              if (selected.length <= 1) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setCreateMenu(null);
+              setAppearanceOpen(false);
+              setContextMenu({ type: "selection", x: event.clientX, y: event.clientY, count: selected.length });
+            }}
             onEdgeDoubleClick={(event, edge) => {
               event.preventDefault();
               event.stopPropagation();
@@ -2140,7 +2142,6 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
             }}
             onPaneContextMenu={(event) => {
               event.preventDefault();
-              if (boxSelectingRef.current) return;
               setCreateMenu(null);
               setAppearanceOpen(false);
               const flow = reactFlow.screenToFlowPosition({
@@ -2590,6 +2591,27 @@ function CanvasEditorInner({ projectId }: { projectId: string }) {
                 { type: "item", id: "select-all", label: "全选节点", shortcut: "Ctrl+A", onSelect: selectAll },
                 { type: "item", id: "tidy", label: "整理画布", icon: <LayoutGrid size={13} />, onSelect: tidyCanvas },
                 { type: "item", id: "fit-view", label: "适应画布", icon: <Maximize2 size={13} />, onSelect: () => void reactFlow.fitView({ padding: fitPadding, duration: 300, maxZoom: 1 }) },
+              ]}
+            />
+          )}
+
+          {contextMenu?.type === "selection" && selectedNodes.length > 1 && (
+            <CanvasMenu
+              x={contextMenu.x}
+              y={contextMenu.y}
+              title={`已选 ${selectedNodes.length} 个节点`}
+              testId="selection-context-menu"
+              onClose={() => setContextMenu(null)}
+              items={[
+                ...(canGroup
+                  ? [{ type: "item" as const, id: "group", label: "打组", icon: <Group size={13} />, shortcut: "Ctrl+G", onSelect: groupSelection }]
+                  : []),
+                ...(canUngroup
+                  ? [{ type: "item" as const, id: "ungroup", label: "解散分组", icon: <Ungroup size={13} />, shortcut: "Ctrl+Shift+G", onSelect: () => ungroupSelection() }]
+                  : []),
+                { type: "item", id: "copy", label: "复制", icon: <Copy size={13} />, shortcut: "Ctrl+C", onSelect: () => void copySelection() },
+                { type: "separator", id: "sep-1" },
+                { type: "item", id: "delete", label: `删除选中（${selectedNodes.length} 个）`, icon: <Trash2 size={13} />, danger: true, shortcut: "Delete", onSelect: deleteSelection },
               ]}
             />
           )}
