@@ -9,10 +9,12 @@ export function StorageCleanupCard(props: {
   hasCleanable: boolean;
   cleanableParts: string[];
   cleanableBytes: number;
+  estimateBytes: number | null;
   cleaning: boolean;
   onCleanup: () => void;
 }) {
   const { breakdown } = props;
+  const activeBytes = breakdown ? breakdown.projectBytes + breakdown.assetBytes + breakdown.fallbackBytes : 0;
   return (
     <div
       className="mt-4 rounded-xl border border-ink-700/75 bg-ink-900/40 px-4 py-4"
@@ -57,8 +59,15 @@ export function StorageCleanupCard(props: {
                 {props.hasCleanable
                   ? `可清理：${props.cleanableParts.join(" · ")}${
                       props.cleanableBytes > 0 ? `，素材与残留约 ${formatBytes(props.cleanableBytes)}` : ""
-                    }`
-                  : "当前没有可清理的冗余数据。"}
+                    }${activeBytes > 0 ? `；仍在使用的画布与素材约 ${formatBytes(activeBytes)} 会保留。` : "。"}`
+                  : activeBytes > 0
+                    ? `当前没有可清理的冗余数据；约 ${formatBytes(activeBytes)} 为正在使用的画布与素材，清理不会删除。`
+                    : (props.estimateBytes ?? 0) > 0
+                      ? "当前没有可清理的冗余数据；浏览器估算的占用可能是数据库尚未回收的空间或浏览器统计开销。"
+                      : "当前没有可清理的冗余数据。"}
+              </p>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-sand-500">
+                「浏览器存储占用估算」由浏览器统计，包含正在使用的画布、素材及数据库开销，不等同于可清理空间。如需释放使用中的画布，请到「我的画布」删除画布，或使用下方「清空全部画布」。
               </p>
             </>
           ) : (

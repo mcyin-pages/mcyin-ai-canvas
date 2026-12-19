@@ -48,6 +48,7 @@ export default function SettingsPage() {
   const [keyError, setKeyError] = useState("");
   const [testing, setTesting] = useState(false);
   const [storageUsage, setStorageUsage] = useState<string>("正在估算…");
+  const [storageUsageBytes, setStorageUsageBytes] = useState<number | null>(null);
   const [breakdown, setBreakdown] = useState<StorageBreakdown | null>(null);
   const [analyzingStorage, setAnalyzingStorage] = useState(true);
   const [storageRefreshKey, setStorageRefreshKey] = useState(0);
@@ -69,13 +70,18 @@ export default function SettingsPage() {
           if (!cancelled) {
             const usage = result.usage ?? 0;
             const quota = result.quota ?? 0;
+            setStorageUsageBytes(usage);
             setStorageUsage(quota > 0 ? `${formatBytes(usage)} / ${formatBytes(quota)}` : formatBytes(usage));
           }
         } else if (!cancelled) {
+          setStorageUsageBytes(null);
           setStorageUsage("浏览器未提供估算信息");
         }
       } catch {
-        if (!cancelled) setStorageUsage("浏览器未提供估算信息");
+        if (!cancelled) {
+          setStorageUsageBytes(null);
+          setStorageUsage("浏览器未提供估算信息");
+        }
       }
     }
     async function analyze() {
@@ -377,12 +383,13 @@ export default function SettingsPage() {
                     </div>
                   </dl>
 
-                                    <StorageCleanupCard
+                  <StorageCleanupCard
                     breakdown={breakdown}
                     analyzing={analyzingStorage}
                     hasCleanable={hasCleanable}
                     cleanableParts={cleanableParts}
                     cleanableBytes={cleanableBytes}
+                    estimateBytes={storageUsageBytes}
                     cleaning={cleaning}
                     onCleanup={() => setConfirmCleanup(true)}
                   />
