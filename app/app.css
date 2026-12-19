@@ -587,7 +587,7 @@ html[data-theme="light"] :is(.group:hover, [class*="group/"]:hover) [class*="gro
 html[data-theme="light"] .text-emerald-200,
 html[data-theme="light"] .text-emerald-300,
 html[data-theme="light"] [class~="text-emerald-300/90"] {
-  color: #047857 !important;
+  color: #065f46 !important;
 }
 html[data-theme="light"] .bg-emerald-400 {
   background-color: #059669 !important;

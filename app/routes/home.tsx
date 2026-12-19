@@ -40,7 +40,7 @@ function HeroCanvasMock() {
       <div className="relative rounded-[28px] border border-ink-700/80 bg-ink-900/85 p-2.5 shadow-[0_45px_110px_-42px_rgba(0,0,0,0.95),0_0_0_1px_rgba(250,213,81,0.06)] backdrop-blur-xl">
         <div className="relative aspect-[1.18/1] w-full overflow-hidden rounded-[20px] border border-white/[0.05] bg-[#0d0b0c] dot-grid-bg">
           {/* Window header */}
-          <div className="absolute inset-x-0 top-0 z-20 flex h-10 items-center justify-between border-b border-white/[0.05] bg-ink-950/65 px-3.5 backdrop-blur-md">
+          <div className="absolute inset-x-0 top-0 z-20 flex h-10 items-center justify-between border-b border-ink-700/60 bg-ink-900/95 px-3.5 backdrop-blur-md">
             <div className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-[#DA8353]" />
               <span className="h-2 w-2 rounded-full bg-brand-400" />
