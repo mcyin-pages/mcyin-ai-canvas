@@ -1,0 +1,78 @@
+/* Video.js 10 skin tuned to the amber canvas palette */
+.mcyin-video-skin {
+  border-radius: 12px;
+  overflow: hidden;
+  --media-background: #080607;
+  --media-foreground: #fff7ec;
+  --media-controls-foreground: #fff7ec;
+  --media-popover: rgba(18, 14, 15, 0.86);
+  --media-popover-foreground: #fff7ec;
+  --media-primary: #fad551;
+  --media-primary-foreground: #171314;
+  --media-accent: #fad551;
+  --media-accent-foreground: #171314;
+  --media-muted: rgba(255, 247, 236, 0.24);
+  --media-muted-foreground: rgba(255, 247, 236, 0.68);
+  --media-border: rgba(255, 247, 236, 0.14);
+  --media-ring: #fad551;
+  --media-backdrop: #080607;
+  background: var(--media-background);
+}
+html[data-theme="light"] .mcyin-video-skin {
+  --media-background: #f4efe6;
+  --media-foreground: #2b221c;
+  --media-controls-foreground: #2b221c;
+  --media-popover: rgba(255, 253, 249, 0.92);
+  --media-popover-foreground: #2b221c;
+  --media-primary: #fad551;
+  --media-primary-foreground: #2b1a08;
+  --media-accent: #fad551;
+  --media-accent-foreground: #2b1a08;
+  --media-muted: rgba(94, 70, 46, 0.22);
+  --media-muted-foreground: rgba(75, 61, 50, 0.7);
+  --media-border: rgba(128, 104, 76, 0.24);
+  --media-ring: #b67312;
+  --media-backdrop: #2b1d12;
+  --media-shadow-surface:
+    0 1px 3px 0 rgba(60, 40, 20, 0.18), 0 1px 2px -1px rgba(60, 40, 20, 0.12);
+  --media-shadow-surface-inset:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.7),
+    inset 0 0 0 1px rgba(120, 90, 50, 0.08);
+  --media-shadow-current-color: transparent;
+  --media-shadow-subtle-current-color: transparent;
+  background: var(--media-background);
+}
+html[data-theme="light"] .mcyin-video-skin .media-playback-status-indicator {
+  color: #fff7ec;
+}
+.mcyin-video-skin .video-controls-center-play {
+  box-shadow:
+    0 10px 28px -10px rgba(0, 0, 0, 0.55),
+    0 0 0 3px rgba(250, 213, 81, 0.22);
+}
+html[data-theme="light"] .mcyin-video-skin .video-controls-center-play {
+  box-shadow:
+    0 10px 26px -10px rgba(70, 45, 10, 0.45),
+    0 0 0 3px rgba(250, 213, 81, 0.28);
+}
+.mcyin-video-skin video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--media-background);
+}
+.mcyin-video-skin .media-cast-button {
+  display: none !important;
+}
+.mcyin-video-skin .mcyin-loop-button {
+  order: -1;
+}
+.mcyin-video-skin .mcyin-loop-button[data-loop] {
+  background-color: var(--media-primary);
+  color: var(--media-primary-foreground);
+}
+.mcyin-video-skin .mcyin-loop-button[data-loop]:hover {
+  background-color: var(--media-primary);
+  color: var(--media-primary-foreground);
+}

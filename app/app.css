@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@import "./styles/base.css";
+@import "./styles/landing.css";
+@import "./styles/forms.css";
+@import "./styles/canvas.css";
+@import "./styles/video.css";
+
+@theme {
+  --font-sans:
+    "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei",
+    "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display:
+    "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei",
+    "Noto Sans SC", system-ui, sans-serif;
+  --font-mono:
+    "JetBrains Mono", "SFMono-Regular", "Cascadia Code", Consolas,
+    "Liberation Mono", monospace;
+
+  /* Obsidian + amber palette extracted from the supplied reference illustration. */
+  --color-ink-950: #0c0a0b;
+  --color-ink-900: #121011;
+  --color-ink-850: #171314;
+  --color-ink-800: #1d1919;
+  --color-ink-750: #241f1e;
+  --color-ink-700: #2d2624;
+  --color-ink-600: #403531;
+  --color-ink-500: #5b4b44;
+
+  --color-cream: #fff7ec;
+  --color-sand-100: #f7eadb;
+  --color-sand-200: #ecdbc8;
+  --color-sand-300: #d2bfae;
+  --color-sand-400: #a89484;
+  --color-sand-500: #806e62;
+  --color-sand-600: #5d4e45;
+
+  --color-brand-50: #fff8e7;
+  --color-brand-100: #feebbd;
+  --color-brand-200: #fcdb86;
+  --color-brand-300: #fad551;
+  --color-brand-400: #f6be48;
+  --color-brand-500: #eea43b;
+  --color-brand-600: #da8353;
+  --color-brand-700: #b36840;
+  --color-ember-400: #da8353;
+  --color-ember-500: #ce7445;
+  --color-peach-200: #fecda5;
+
+  --breakpoint-xs: 420px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

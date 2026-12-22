@@ -1,0 +1,186 @@
+/* Landing hero mock: follows the active theme like the real canvas. */
+.hero-mock-canvas {
+  background-color: #0d0b0c;
+  border-color: rgba(255, 255, 255, 0.05);
+}
+.hero-mock-edge-start {
+  stop-color: #fad551;
+}
+.hero-mock-edge-end {
+  stop-color: #da8353;
+}
+.hero-mock-node {
+  stroke: #141111;
+}
+.toast-item-success {
+  background: rgba(20, 32, 26, 0.95);
+  color: #ecfdf5;
+}
+.toast-item-error {
+  background: rgba(36, 20, 22, 0.95);
+  color: #fef2f2;
+}
+.toast-close {
+  color: rgba(255, 247, 236, 0.45);
+}
+.toast-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff7ec;
+}
+/* Brand mark: dark tile in dark mode, warm ivory tile with deeper amber strokes in light mode. */
+html[data-theme="light"] .logo-mark-bg {
+  fill: #fffaf0;
+}
+html[data-theme="light"] .logo-mark-border {
+  stroke-opacity: 0.72;
+}
+html[data-theme="light"] .logo-mark-stop-1 {
+  stop-color: #b45309;
+}
+html[data-theme="light"] .logo-mark-stop-2 {
+  stop-color: #c2610d;
+}
+html[data-theme="light"] .logo-mark-stop-3 {
+  stop-color: #b3492a;
+}
+html[data-theme="light"] .logo-mark-base {
+  stroke: #b45309;
+  opacity: 0.75;
+}
+html[data-theme="light"] .logo-mark-dot-yellow {
+  fill: #d99a1c;
+}
+html[data-theme="light"] .logo-mark-dot-orange {
+  fill: #c8642f;
+}
+html[data-theme="light"] .logo-mark-hole {
+  fill: #fffaf0;
+}
+html[data-theme="light"] .hero-mock-shell {
+  background: rgba(255, 253, 249, 0.88);
+  box-shadow:
+    0 42px 90px -46px rgba(103, 72, 36, 0.34),
+    0 0 0 1px rgba(180, 131, 24, 0.08);
+}
+html[data-theme="light"] .hero-mock-canvas {
+  background-color: #f4efe6;
+  background-image:
+    radial-gradient(rgba(150, 108, 38, 0.2) 1px, transparent 1px),
+    radial-gradient(
+      55% 48% at 16% 10%,
+      rgba(250, 213, 81, 0.16) 0%,
+      transparent 66%
+    ),
+    radial-gradient(
+      45% 42% at 86% 82%,
+      rgba(218, 131, 83, 0.12) 0%,
+      transparent 68%
+    );
+  background-size:
+    22px 22px,
+    auto,
+    auto;
+  border-color: rgba(204, 187, 165, 0.75);
+}
+html[data-theme="light"] .hero-mock-edge-start {
+  stop-color: #b45309;
+}
+html[data-theme="light"] .hero-mock-edge-end {
+  stop-color: #c2410c;
+}
+html[data-theme="light"] .hero-mock-node {
+  stroke: #f4efe6;
+}
+html[data-theme="light"] .hero-mock-card {
+  background: rgba(255, 253, 249, 0.96);
+  box-shadow: 0 14px 32px -20px rgba(103, 72, 36, 0.32);
+}
+html[data-theme="light"] .hero-mock-chip {
+  box-shadow: 0 10px 26px -14px rgba(103, 72, 36, 0.28);
+}
+/* Light-mode media previews: keep the warm amber mood without dark slabs. */
+html[data-theme="light"] .hero-mock-image-media,
+html[data-theme="light"] .hero-mock-video-media {
+  border-color: rgba(204, 187, 165, 0.85);
+}
+html[data-theme="light"] .hero-mock-image-media {
+  background: #f5ead6;
+}
+html[data-theme="light"] .hero-art-sky-top {
+  stop-color: #f9e6b8;
+}
+html[data-theme="light"] .hero-art-sky-mid {
+  stop-color: #f5c987;
+}
+html[data-theme="light"] .hero-art-sky-bottom {
+  stop-color: #eba96c;
+}
+html[data-theme="light"] .hero-art-sun-start {
+  stop-color: #f4bd36;
+}
+html[data-theme="light"] .hero-art-sun-end {
+  stop-color: #d9682d;
+}
+html[data-theme="light"] .hero-art-ring {
+  stroke: #b45309;
+  stroke-opacity: 0.32;
+}
+html[data-theme="light"] .hero-art-mountain-back {
+  fill: #d5955b;
+}
+html[data-theme="light"] .hero-art-mountain-mid {
+  fill: #aa5f35;
+}
+html[data-theme="light"] .hero-art-mountain-front {
+  fill: #7a3f24;
+}
+html[data-theme="light"] .hero-art-neon {
+  opacity: 0.9;
+}
+html[data-theme="light"] .hero-art-neon rect:nth-child(odd) {
+  fill: #b45309;
+}
+html[data-theme="light"] .hero-art-neon rect:nth-child(even) {
+  fill: #c2410c;
+}
+html[data-theme="light"] .hero-mock-video-media {
+  background: linear-gradient(145deg, #fff5e3, #f0d5ae 70%);
+}
+html[data-theme="light"] .hero-mock-play {
+  border-color: rgba(180, 83, 9, 0.35);
+  background: #f6c547;
+  box-shadow: 0 10px 24px -10px rgba(180, 83, 9, 0.5);
+}
+html[data-theme="light"] .hero-mock-progress-track {
+  background: rgba(103, 72, 36, 0.16);
+}
+html[data-theme="light"] .hero-mock-progress-fill {
+  background: linear-gradient(90deg, #b45309, #e39a2d);
+}
+html[data-theme="light"] .hero-mock-video-badge {
+  border-color: rgba(180, 83, 9, 0.28);
+  background: rgba(255, 253, 249, 0.88);
+}
+html[data-theme="light"] .toast-item-success {
+  background: rgba(236, 253, 245, 0.97);
+  border-color: rgba(5, 150, 105, 0.35);
+  color: #065f46;
+}
+html[data-theme="light"] .toast-item-success svg {
+  color: #047857 !important;
+}
+html[data-theme="light"] .toast-item-error {
+  background: rgba(254, 242, 242, 0.97);
+  border-color: rgba(185, 28, 28, 0.35);
+  color: #991b1b;
+}
+html[data-theme="light"] .toast-item-error svg {
+  color: #b91c1c !important;
+}
+html[data-theme="light"] .toast-close {
+  color: rgba(75, 61, 50, 0.6);
+}
+html[data-theme="light"] .toast-close:hover {
+  background: rgba(34, 26, 21, 0.08);
+  color: #221a15;
+}

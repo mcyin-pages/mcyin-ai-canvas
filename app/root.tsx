@@ -1,0 +1,128 @@
+import {
+  isRouteErrorResponse,
+  Link,
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+} from "react-router";
+
+import type { Route } from "./+types/root";
+import "./app.css";
+import { ToastProvider } from "./context/ToastContext";
+import { ApiKeyProvider } from "./context/ApiKeyContext";
+import { ProjectsProvider } from "./context/ProjectsContext";
+import {
+  ThemeProvider,
+  DEFAULT_THEME,
+  THEME_STORAGE_KEY,
+} from "./context/ThemeContext";
+import { ApiKeyModal } from "./components/ApiKeyModal";
+import { LogoMark } from "./components/Logo";
+import { Button } from "./components/ui/Button";
+
+export const meta: Route.MetaFunction = () => [
+  { title: "小殷AI画布 · 节点式 AI 创作工作台" },
+];
+
+export const links: Route.LinksFunction = () => {
+  const base = (import.meta.env.BASE_URL || "/").replace(/\/?$/, "/");
+  return [
+    { rel: "icon", type: "image/svg+xml", href: `${base}favicon.svg` },
+    { rel: "icon", type: "image/x-icon", href: `${base}favicon.ico` },
+    { rel: "apple-touch-icon", href: `${base}apple-touch-icon.png` },
+    { rel: "manifest", href: `${base}site.webmanifest` },
+  ];
+};
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html
+      lang="zh-CN"
+      className={DEFAULT_THEME === "dark" ? "dark" : undefined}
+      data-theme={DEFAULT_THEME}
+    >
+      <head>
+        <meta charSet="utf-8" />
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        {!import.meta.env.DEV && (
+          <meta
+            httpEquiv="Content-Security-Policy"
+            content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' blob: https: http:; connect-src 'self' https: http:; worker-src 'self' blob:; font-src 'self' data:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'"
+          />
+        )}
+        <meta name="theme-color" content="#0C0A0B" />
+        <meta name="color-scheme" content="dark light" />
+        <meta name="supported-color-schemes" content="dark light" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;document.documentElement.classList.toggle("dark",t==="dark");}}catch(e){}})();`,
+          }}
+        />
+        <meta
+          name="description"
+          content="节点式 AI 创作工作台：连接文本、图片与视频，在无限画布中完成从灵感到作品的完整流程。"
+        />
+        <Meta />
+        <Links />
+      </head>
+      <body className="bg-ink-950 text-cream antialiased">
+        {children}
+        <ScrollRestoration />
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <ToastProvider>
+        <ApiKeyProvider>
+          <ProjectsProvider>
+            <Outlet />
+            <ApiKeyModal />
+          </ProjectsProvider>
+        </ApiKeyProvider>
+      </ToastProvider>
+    </ThemeProvider>
+  );
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  let message = "页面出了点小状况";
+  let details = "页面加载时遇到未知错误，请返回首页重试。";
+
+  if (isRouteErrorResponse(error)) {
+    message =
+      error.status === 404 ? "404 · 页面不存在" : `错误 ${error.status}`;
+    details =
+      error.status === 404
+        ? "你访问的页面不存在，可能已被移动或删除。"
+        : error.statusText || details;
+  } else if (import.meta.env.DEV && error instanceof Error) {
+    details = error.message;
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-ink-950 px-4 py-16">
+      <div className="w-full max-w-md rounded-2xl border border-ink-700 bg-ink-850 p-8 text-center shadow-2xl">
+        <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center">
+          <LogoMark size={56} />
+        </div>
+        <h1 className="font-display text-xl font-semibold text-cream">
+          {message}
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-sand-400">{details}</p>
+        <Link to="/" className="mt-6 inline-block">
+          <Button variant="primary">返回首页</Button>
+        </Link>
+      </div>
+    </main>
+  );
+}

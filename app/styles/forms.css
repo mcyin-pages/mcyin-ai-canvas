@@ -1,0 +1,271 @@
+/* Shared form controls */
+.field-base {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-ink-600);
+  background: rgba(12, 10, 11, 0.72);
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--color-cream);
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+.field-base::placeholder {
+  color: var(--color-sand-500);
+}
+.field-base:hover {
+  border-color: #54443d;
+}
+.field-base:focus {
+  border-color: rgba(250, 213, 81, 0.58);
+  box-shadow: 0 0 0 3px rgba(250, 213, 81, 0.08);
+  background: rgba(12, 10, 11, 0.9);
+}
+
+.node-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  border-radius: 0.7rem;
+  border: 1px solid #3a302c;
+  background: rgba(12, 10, 11, 0.62);
+  padding: 0.6rem 0.7rem;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--color-cream);
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.node-textarea::placeholder {
+  color: #7f6f64;
+}
+.node-textarea:hover {
+  border-color: #51423b;
+}
+.node-textarea:focus {
+  border-color: rgba(250, 213, 81, 0.55);
+  box-shadow: 0 0 0 3px rgba(250, 213, 81, 0.07);
+}
+.node-textarea.prompt-token-textarea {
+  color: transparent !important;
+  caret-color: transparent !important;
+  scrollbar-width: none;
+}
+.node-textarea.prompt-token-textarea::selection {
+  color: transparent;
+  background: transparent;
+}
+.node-textarea.prompt-token-textarea::-moz-selection {
+  color: transparent;
+  background: transparent;
+}
+.node-textarea.prompt-token-textarea::-webkit-scrollbar {
+  display: none;
+}
+.prompt-token-mirror {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  color: var(--color-cream);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.65;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  pointer-events: none;
+}
+.prompt-token-mirror-content {
+  position: relative;
+  min-height: 100%;
+  will-change: transform;
+}
+.prompt-token-mirror-content > span[data-prompt-seg] {
+  position: relative;
+  z-index: 1;
+}
+.prompt-selection-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.prompt-selection-rect {
+  position: absolute;
+  display: block;
+  border-radius: 3px;
+  background: rgba(250, 213, 81, 0.24);
+  pointer-events: none;
+}
+html[data-theme="light"] .prompt-selection-rect {
+  background: rgba(180, 120, 20, 0.22);
+}
+.prompt-caret {
+  position: absolute;
+  z-index: 2;
+  width: 1.5px;
+  margin-left: -0.75px;
+  border-radius: 999px;
+  background: var(--color-cream);
+  pointer-events: none;
+  animation: prompt-caret-blink 1.05s step-end infinite;
+}
+@keyframes prompt-caret-blink {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompt-caret {
+    animation: none;
+  }
+}
+.prompt-token {
+  border-radius: 5px;
+  padding: 2px 4px;
+  margin: 0 4px;
+  white-space: nowrap;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.duration-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  width: 100%;
+  cursor: pointer;
+  background: transparent;
+}
+.duration-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-ink-800);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+.duration-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -6px;
+  height: 16px;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--color-cream);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.duration-slider::-moz-range-track {
+  height: 4px;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-ink-800);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+.duration-slider::-moz-range-thumb {
+  height: 16px;
+  width: 4px;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-cream);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.duration-slider:focus-visible {
+  outline: 2px solid rgba(250, 213, 81, 0.42);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+.prompt-token-valid {
+  background: rgba(16, 185, 129, 0.12);
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.88);
+  color: #6ee7b7;
+}
+.prompt-token-invalid {
+  background: rgba(239, 68, 68, 0.12);
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.88);
+  color: #fca5a5;
+}
+html[data-theme="light"] .prompt-token-valid {
+  background: rgba(5, 150, 105, 0.12);
+  box-shadow: 0 0 0 1px #047857;
+  color: #065f46;
+}
+html[data-theme="light"] .prompt-token-invalid {
+  background: rgba(220, 38, 38, 0.1);
+  box-shadow: 0 0 0 1px #b91c1c;
+  color: #991b1b;
+}
+.prompt-token-status-valid {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.1);
+  color: #6ee7b7;
+}
+.prompt-token-status-invalid {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+.prompt-token-invalid-reason {
+  color: #fca5a5;
+}
+html[data-theme="light"] .prompt-token-status-valid {
+  border-color: rgba(5, 150, 105, 0.45);
+  background: rgba(5, 150, 105, 0.12);
+  color: #065f46;
+}
+html[data-theme="light"] .prompt-token-status-invalid {
+  border-color: rgba(185, 28, 28, 0.45);
+  background: rgba(220, 38, 38, 0.1);
+  color: #991b1b;
+}
+html[data-theme="light"] .prompt-token-invalid-reason {
+  color: #991b1b;
+}
+
+.node-input {
+  height: 2rem;
+  width: 100%;
+  border-radius: 0.55rem;
+  border: 1px solid #3a302c;
+  background: rgba(12, 10, 11, 0.62);
+  padding: 0 0.6rem;
+  font-size: 12px;
+  color: var(--color-cream);
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.node-input::placeholder {
+  color: #7f6f64;
+}
+.node-input:focus {
+  border-color: rgba(250, 213, 81, 0.55);
+  box-shadow: 0 0 0 3px rgba(250, 213, 81, 0.07);
+}
+
+/* Skeleton shimmer used on media placeholders */
+.shimmer {
+  background: linear-gradient(
+    100deg,
+    rgba(255, 247, 236, 0.03) 20%,
+    rgba(250, 213, 81, 0.1) 42%,
+    rgba(255, 247, 236, 0.03) 64%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.7s linear infinite;
+}

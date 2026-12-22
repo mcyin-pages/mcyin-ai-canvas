@@ -1,0 +1,13 @@
+node_modules/
+build/
+.react-router/
+package-lock.json
+public/assets/
+docs/screenshots/
+*.png
+*.jpg
+*.jpeg
+*.ico
+*.mp4
+*.svg
+LICENSE
